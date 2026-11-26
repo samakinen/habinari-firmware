@@ -112,7 +112,7 @@ inline constexpr const char *kProductDisplayName = "Habinari Room HVAC Sensor/Co
 inline constexpr endpoint::Medium kProductMedium = endpoint::Medium::IP_Routing;
 inline constexpr const char *kOrderNumber = "HBIP1";
 inline constexpr const char *kPersistenceNamespace = "habinari_ip";
-inline constexpr uint16_t kHardwareSerialNumber = 2;
+inline constexpr uint16_t kHardwareSerialNumber = 22;
 inline constexpr uint16_t kApplicationNumber = 22;
 
 #else  // TP1, and the default for a build that names no medium at all
@@ -122,16 +122,24 @@ inline constexpr const char *kProductDisplayName = "Habinari Room HVAC Sensor/Co
 inline constexpr endpoint::Medium kProductMedium = endpoint::Medium::TP1;
 inline constexpr const char *kOrderNumber = "HBTP1";
 inline constexpr const char *kPersistenceNamespace = "habinari_tp1";
-inline constexpr uint16_t kHardwareSerialNumber = 1;
+inline constexpr uint16_t kHardwareSerialNumber = 21;
 inline constexpr uint16_t kApplicationNumber = 21;
 
 #endif
+
+// The hardware serial is the application number. ETS keeps one catalogue per
+// manufacturer id, and 0x00FA is shared with other products (H8i8o uses
+// hardware 1 and 2): a second product with the same hardware id
+// (M-00FA_H-<serial>-<version>) and different content is refused on import.
+// The application numbers are already chosen apart, so the serials follow
+// them. The device reports the serial as its hardware type, which ETS checks
+// before a download.
 
 // Bump on any change to the application program's ETS-visible content —
 // parameters, group objects, the download procedure. ETS refuses to replace a
 // program of the same number and version whose content hash has moved, so a
 // regenerated knxprod that keeps the old version will not import.
-inline constexpr uint16_t kApplicationVersion = 8;
+inline constexpr uint16_t kApplicationVersion = 9;
 
 // ---------------------------------------------------------------------------
 // Parameter defaults

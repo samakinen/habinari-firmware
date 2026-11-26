@@ -194,7 +194,7 @@ refreshes the TP1 entry, a KNXnet/IP build refreshes the IP one.
 | Mask version | `07B0h` (1968) | `57B0h` (22448) |
 | `Hardware/@IsIPEnabled` | absent | `true` |
 | Order number | `HBTP1` | `HBIP1` |
-| Hardware serial number | 1 | 2 |
+| Hardware serial number | 21 | 22 (the application number: the serials must not collide with other `M-00FA` products, such as H8i8o's 1 and 2) |
 | Application program number | 21 | 22 |
 
 Three of those rows are load-bearing in ways that are invisible from firmware:
