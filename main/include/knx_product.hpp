@@ -139,7 +139,7 @@ inline constexpr uint16_t kApplicationNumber = 21;
 // parameters, group objects, the download procedure. ETS refuses to replace a
 // program of the same number and version whose content hash has moved, so a
 // regenerated knxprod that keeps the old version will not import.
-inline constexpr uint16_t kApplicationVersion = 9;
+inline constexpr uint16_t kApplicationVersion = 10;
 
 // ---------------------------------------------------------------------------
 // Parameter defaults
@@ -1550,13 +1550,25 @@ inline constexpr auto kHabinariProduct =
             // but cannot honour it fails commissioning. No per-object requirement, so enabling Data
             // Secure stays the integrator's choice and the board still
             // commissions into plain, non-secure installations.
+            //
+            // The table sizes are the ones the firmware reserves (sdkconfig,
+            // CONFIG_KNX_SECURITY_*), so ETS may use every entry the device
+            // has room for and never more. They used to be set apart (8
+            // senders, one group key per group object, 1 point-to-point
+            // key) while the firmware reserved 128, 256 and 32: about 5 KB of
+            // RAM ETS could not use, and no more than 70 secured group
+            // addresses on a device that holds 256. A group key belongs to a
+            // group address, not to an object, so the address table's size
+            // is the natural limit.
             SecurityPolicy{
                 .dataSecureCapable = true,
                 .groupObjectRequirement = SecurityRequirement::None,
-                .individualAddressEntries = 8,
-                // 0 → one group-key slot per group object.
-                .groupKeyTableEntries = 0,
-                .p2pKeyTableEntries = 1,
+                .individualAddressEntries =
+                    static_cast<uint16_t>(knx::config::SECURITY_IA_ENTRIES),
+                .groupKeyTableEntries =
+                    static_cast<uint16_t>(knx::config::SECURITY_GROUP_KEYS),
+                .p2pKeyTableEntries =
+                    static_cast<uint16_t>(knx::config::SECURITY_P2P_KEYS),
             }));
 
 } // namespace habinari_knx

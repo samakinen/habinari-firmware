@@ -83,6 +83,13 @@ CONFIG_GPTIMER_ISR_CACHE_SAFE=y
 # stack's own. TP1 has no tunnelling client, so the mbedTLS 4 restriction on
 # IP Secure sessions (see the KNstaX Kconfig) does not touch this image.
 CONFIG_KNX_ENABLE_SECURITY=y
+# The key tables keep the KNstaX sizes (256 group keys, one per group address
+# the device can hold; 128 senders; 32 point-to-point keys), and the product
+# declares exactly these to ETS (SecurityPolicy in knx_product.hpp). Keys the
+# firmware sets itself (setGroupKey/setDeviceKey) are for a device that ETS
+# does not commission; this one never sets any, so it reserves no room for
+# them.
+CONFIG_KNX_SECURITY_FIRMWARE_KEYS=0
 # The receive task (knx_tp1_rx) runs the Data Secure transforms. Static report
 # for this image with security on (tools/stack_report.py, November 2026, -Og):
 # deepest resolved chain 6,128 B over 54 frames, a management response
