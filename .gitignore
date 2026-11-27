@@ -2,8 +2,8 @@
 /build/
 /build_*/
 
-# ESP-IDF generated configuration and dependencies
-dependencies.lock
+# ESP-IDF generated configuration and dependencies. dependencies.lock is
+# committed (main/idf_component.yml); the components it names are fetched.
 managed_components/
 sdkconfig
 sdkconfig.old

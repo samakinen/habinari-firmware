@@ -116,6 +116,12 @@ recorded here; to move to the latest KNstaX, run
 (`tools/build_variants.sh`) and run the host tests, and commit the new submodule
 commit.
 
+The ESP-IDF components (`main/idf_component.yml`) are pinned the same way:
+`dependencies.lock` records the version of each, and every build fetches those.
+To take newer fixes within the allowed ranges, run
+`idf.py -B build_knx -DSDKCONFIG=build_knx/sdkconfig update-dependencies`, build
+every variant and run the host tests, and commit the new lock.
+
 Building every personality at once:
 
 ```bash

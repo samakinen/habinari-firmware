@@ -1,7 +1,12 @@
+# The versions every build uses are in dependencies.lock, at the repository
+# root, which is committed: CI and every checkout build the same components.
+# The ranges here allow fixes within the major version the firmware is built
+# against; `idf.py update-dependencies` moves the lock within them, and a new
+# major version is a deliberate change here.
 dependencies:
-  pedrominatel/sht4x: '*'
-  espressif/esp-modbus: '*'
-  espressif/libsodium: '*'
+  pedrominatel/sht4x: '^0.3.0'
+  espressif/esp-modbus: '^2.1.4'
+  espressif/libsodium: '^1.0.22'
   # Only linked into the Wi-Fi/MQTT personality (see main/CMakeLists.txt); it is
   # fetched for every build so the dependency lock stays stable across variants.
-  espressif/mqtt: '*'
+  espressif/mqtt: '^1.1.0'
