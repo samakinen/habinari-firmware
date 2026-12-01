@@ -21,11 +21,10 @@ behaving, because it prints exactly what the device reports.
     tools/ble_config.py --address AA:BB:CC:DD:EE:FF watch
     tools/ble_config.py --address AA:BB:CC:DD:EE:FF identify on
 
-The device advertises only while it is in programming mode: hold the programming
-button for a second (the LED lights), or power up a board that has never been
-commissioned. Outside programming mode `scan` finds nothing, and that is correct
-behaviour rather than a fault. Programming mode lapses on its own after
-CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S — 15 minutes by default.
+The device advertises only while it is in programming mode: press the programming
+button (the LED lights), or power up a board that has never been commissioned.
+Outside programming mode `scan` finds nothing, and that is correct behaviour
+rather than a fault. Programming mode lapses on its own after 15 minutes.
 
 That is the same state, the same button and the same LED that KNX individual
 addressing and Modbus re-addressing use. A board with its LED lit is the board

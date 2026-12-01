@@ -490,9 +490,9 @@ void test_leaving_programming_mode_from_ets_reports()
 void test_leaving_programming_mode_with_the_button_reports()
 {
     // The button is acted on after the top-of-pass reading. The pass that
-    // toggles programming mode off still read Commissioning; the next one
-    // reads Operational and sees the transition. (The old schedule closed each
-    // pass with a reading taken after the toggle, and missed this one.)
+    // turns programming mode off still read Commissioning; the next one
+    // reads Operational and sees the transition. A reading taken after the
+    // button was acted on would miss it.
     PublishSchedule schedule(0);
     (void)pass(schedule, 0, true);
     // Button: on. This pass read Operational; programming mode starts after it.

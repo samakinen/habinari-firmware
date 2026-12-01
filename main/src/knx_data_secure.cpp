@@ -53,14 +53,13 @@ namespace {
 // Until that eFuse block is provisioned — which is deliberately off by default
 // while the dry run is being checked on hardware — the device falls back to
 // the legacy behaviour: a random 16-byte key generated on first boot and kept
-// in NVS. That key does NOT survive knx_service_reset_nvm(), which erases the
-// whole default NVS partition, so a factory reset regenerates it and the
-// previously printed certificate stops matching the device.
+// in NVS (kSecureNvsNamespace). A factory reset from the programming button
+// keeps it, so the printed certificate still matches; erasing the whole NVS
+// partition (a full flash erase) does not.
 //
 // Data Secure is built into every KNX image, TP1 and IP alike; the ETS
 // catalogue entry says so too (SecurityPolicy in knx_product.hpp), and the two
 // must agree (see the static_assert above).
-constexpr const char *kSecureNvsNamespace = "knx_secure";
 constexpr const char *kSecureNvsToolKeyBlob = "tool_key";
 
 // Hex, base32, CRC-4 and ETS device-certificate rendering now live in

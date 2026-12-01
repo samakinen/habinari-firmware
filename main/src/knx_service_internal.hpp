@@ -44,6 +44,11 @@ namespace habinari_knx::service {
 
 inline constexpr const char *TAG = "knx_service";
 
+// The legacy Data Secure tool key (knx_data_secure.cpp). Kept by a factory
+// reset, like the stack's own namespace: it is the device certificate on a
+// board whose eFuse root secret is not provisioned.
+inline constexpr const char *kSecureNvsNamespace = "knx_secure";
+
 // The publish cadence ceiling, and the link-diagnostics log interval. The
 // control task owns the real cadence; see knxServiceTask.
 inline constexpr uint32_t kControlIntervalMs = 1000;

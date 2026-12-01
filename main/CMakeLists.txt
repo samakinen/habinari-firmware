@@ -12,6 +12,7 @@ set(app_srcs
     "src/sensor_fusion_service.cpp"
     "src/sensor_fusion_pipeline.cpp"
     "src/control_service.cpp"
+    "src/device_controls.cpp"
     "src/protocol_registry.c"
     "src/device_config.c"
     "src/device_default_name.c"

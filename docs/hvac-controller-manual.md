@@ -130,10 +130,15 @@ The device has one button (PROG) and one LED:
 
 | Action | Result |
 |---|---|
-| Press and hold ≥ 1 s | Toggle KNX programming mode (LED on while active) |
-| Press and hold ≥ 5 s | **Factory reset**: erases all stored KNX state (individual address, group addresses, parameters, security keys) and reboots |
+| Press and release | Programming mode on, or off if it was on (LED on while active) |
+| Hold 10 s | The LED flashes fast: a factory reset is armed |
+| ... and release within 5 s | **Factory reset** (section 10.4) |
+| ... or keep holding past 15 s | Nothing: the factory reset is disarmed |
 
-The LED is lit whenever programming mode is active.
+The LED is lit whenever programming mode is active. Programming mode ends when
+the button is pressed again, when ETS ends it, at a restart, or by itself after
+15 minutes. A button held down while the device starts is ignored until it is
+released. This is the same on every KNstaX device.
 
 ### First power-up
 
@@ -194,12 +199,13 @@ secured. In practice:
   requires.
 
 If a device has already been commissioned once, ETS installs its own tool key
-and the factory certificate is no longer the key in force. A factory reset (5 s
-button press) returns the device to its factory key.
+and the factory certificate is no longer the key in force. A factory reset (hold
+the button 10 s, release while the LED flashes) returns the device to its
+factory key.
 
 ### 3.3 Download
 
-1. Put the device into programming mode (long-press the button, LED lights) or
+1. Put the device into programming mode (press the button once, LED lights) or
    use ETS's own mechanism.
 2. Download the individual address, then the application.
 3. After the download the device becomes operational and starts publishing.
@@ -951,9 +957,13 @@ does not implement).
 
 ### 10.4 Factory reset
 
-Hold the button for 5 s. This erases the individual address, group addresses,
-parameters and any tool key installed by ETS, and reboots the device with its
-factory identity. You will need to re-download from ETS afterwards.
+Hold the button for 10 s, until the LED flashes fast, and release it while it
+flashes (within 5 s). This erases the individual address, group addresses,
+parameters and any tool key installed by ETS, and the device's other settings,
+and reboots the device with its factory identity. It is the reset ETS does with
+a Master Reset (erase code 02h), so it keeps what that keeps: the KNX Data
+Secure sequence number and the device certificate. You will need to
+re-download from ETS afterwards.
 
 ---
 

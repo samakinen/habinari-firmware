@@ -15,6 +15,8 @@
  */
 #include "control_service.hpp"
 
+#include <cstring>
+
 #include "control_command.hpp"
 #include "control_core.hpp"
 #include "control_state.h"
@@ -129,65 +131,6 @@ const device_config_item_t kDeviceConfigItems[] = {
     },
 };
 
-// --- Programming mode -------------------------------------------------------
-//
-// Runs on the control task, once per tick. Two jobs, and both exist because
-// programming mode is now the single gate on every commissioning path — the KNX
-// individual address, BLE pairing, Modbus re-addressing.
-//
-// The toggle is only acted on here when no adapter has claimed ownership. KNX
-// claims it: ETS can set programming mode over the bus and the stack is only
-// safe to touch from the KNX task, so the service would be fighting it.
-// Everything else leaves it unclaimed, and before this the request was raised by
-// the button and then consumed by nobody at all — a Modbus-only board's LED
-// never lit.
-//
-// The timeout is expressed as a synthetic button press rather than as a second
-// path into the flag. That way the KNX build leaves programming mode through
-// exactly the code ETS and the button already use, instead of through a third
-// mechanism whose interaction with the stack would have to be reasoned about.
-/// Wrap-safe "has @p deadline passed?". The signed difference is what survives
-/// the tick counter wrapping, which it does every 49 days at 1 kHz — well
-/// inside the uptime of a wall-mounted controller.
-bool tickReached(TickType_t now, TickType_t deadline)
-{
-    return static_cast<int32_t>(now - deadline) >= 0;
-}
-
-void serviceProgrammingMode()
-{
-    const TickType_t now = xTaskGetTickCount();
-    bool expired = false;
-
-    {
-        LockGuard lock(g_state.mutex);
-        if (!g_state.programmingModeActive) {
-            g_state.programmingModeDeadline = 0;
-        } else if (g_state.programmingModeDeadline != 0
-                   && tickReached(now, g_state.programmingModeDeadline)) {
-            g_state.programmingModeDeadline = 0;
-            g_state.programmingModeToggleRequested = true;
-            expired = true;
-        }
-    }
-    if (expired) {
-        ESP_LOGI(TAG, "Programming mode timed out after %d s",
-                 CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S);
-    }
-
-    if (protocol_adapters_own_programming_mode()) {
-        return;  // the owner consumes the request on its own task
-    }
-    if (takeProgrammingModeToggleRequest()) {
-        bool active = false;
-        {
-            LockGuard lock(g_state.mutex);
-            active = g_state.programmingModeActive;
-        }
-        control_service_set_programming_mode(!active);
-    }
-}
-
 /// One control cycle: snapshot under the lock, compute outside it, store back.
 ///
 /// The two side effects of a tick — reconfiguring the fusion layer and
@@ -256,7 +199,6 @@ void controlTask(void *)
             static_cast<float>(now - lastTick) * portTICK_PERIOD_MS / 1000.0f;
         lastTick = now;
 
-        serviceProgrammingMode();
         runControlTick(dtSeconds > 0.0f ? dtSeconds : 1.0f);
     }
 }
@@ -268,14 +210,25 @@ ServiceState &state()
     return g_state;
 }
 
-bool takeProgrammingModeToggleRequest()
+std::optional<bool> takeProgrammingModeRequest()
+{
+    if (g_state.mutex == nullptr) {
+        return std::nullopt;
+    }
+    LockGuard lock(g_state.mutex);
+    const std::optional<bool> requested = g_state.programmingModeRequest;
+    g_state.programmingModeRequest.reset();
+    return requested;
+}
+
+bool takeFactoryResetRequest()
 {
     if (g_state.mutex == nullptr) {
         return false;
     }
     LockGuard lock(g_state.mutex);
-    const bool requested = g_state.programmingModeToggleRequested;
-    g_state.programmingModeToggleRequested = false;
+    const bool requested = g_state.factoryResetRequested;
+    g_state.factoryResetRequested = false;
     return requested;
 }
 
@@ -364,14 +317,27 @@ extern "C" void control_service_update_sensor_data(const sensor_data_t *data)
     protocol_adapters_notify_sensor_data(data);
 }
 
-extern "C" void control_service_request_programming_mode_toggle(void)
+// --- Programming mode and factory reset ---------------------------------------
+//
+// Programming mode is the single gate on every commissioning path: the KNX
+// individual address, BLE pairing, Modbus re-addressing. Requests (the
+// button, its timeout, the service channel) name the state wanted. Where an
+// adapter owns programming mode, it takes them on its own task: KNX does,
+// because ETS sets programming mode over the bus too and its stack is only
+// safe to touch from the KNX task. Otherwise they are applied at once.
+
+extern "C" void control_service_request_programming_mode(bool active)
 {
+    if (!protocol_adapters_own_programming_mode()) {
+        control_service_set_programming_mode(active);
+        return;
+    }
     auto &s = ctrl::state();
     if (s.mutex == nullptr) {
         return;
     }
     ctrl::LockGuard lock(s.mutex);
-    s.programmingModeToggleRequested = true;
+    s.programmingModeRequest = active;
 }
 
 extern "C" void control_service_set_programming_mode(bool active)
@@ -383,20 +349,6 @@ extern "C" void control_service_set_programming_mode(bool active)
         ctrl::LockGuard lock(s.mutex);
         changed = (s.programmingModeActive != active);
         s.programmingModeActive = active;
-        // Armed on every entry, including one ETS made over the bus, so there is
-        // no route into programming mode that leaves it open indefinitely.
-        // Re-entering restarts the clock, which is what somebody pressing the
-        // button again means.
-        if (active && CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S > 0) {
-            s.programmingModeDeadline =
-                xTaskGetTickCount()
-                + pdMS_TO_TICKS(CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S * 1000);
-            if (s.programmingModeDeadline == 0) {
-                s.programmingModeDeadline = 1;  // 0 is the "no deadline" sentinel
-            }
-        } else {
-            s.programmingModeDeadline = 0;
-        }
         callback = s.programmingModeCallback;
     }
     // Called outside the lock: the callback drives board GPIO and has no reason
@@ -404,6 +356,16 @@ extern "C" void control_service_set_programming_mode(bool active)
     if (changed && callback != nullptr) {
         callback(active);
     }
+}
+
+extern "C" bool control_service_programming_mode_active(void)
+{
+    auto &s = ctrl::state();
+    if (s.mutex == nullptr) {
+        return false;
+    }
+    ctrl::LockGuard lock(s.mutex);
+    return s.programmingModeActive;
 }
 
 extern "C" void control_service_set_programming_mode_callback(
@@ -414,14 +376,80 @@ extern "C" void control_service_set_programming_mode_callback(
     s.programmingModeCallback = callback;
 }
 
-extern "C" void control_service_factory_reset(void)
+extern "C" void control_service_request_factory_reset(void)
 {
+    if (protocol_adapters_own_programming_mode()) {
+        auto &s = ctrl::state();
+        if (s.mutex == nullptr) {
+            return;
+        }
+        ctrl::LockGuard lock(s.mutex);
+        s.factoryResetRequested = true;
+        return;
+    }
+    // No KNX stack, so no Data Secure sequence number to keep: everything goes.
     ESP_LOGW(ctrl::TAG, "Factory reset: erasing all persisted state and rebooting");
     const esp_err_t err = nvs_flash_erase();
     if (err != ESP_OK) {
         ESP_LOGE(ctrl::TAG, "NVS erase failed: %s", esp_err_to_name(err));
     }
     esp_restart();
+}
+
+extern "C" esp_err_t control_service_erase_settings(const char *const *keep_prefixes, size_t keep_count)
+{
+    // The namespaces first, then the erase: erasing while iterating would
+    // invalidate the iterator. NVS namespace names are at most 15 characters.
+    constexpr size_t kMaxNamespaces = 32;
+    char names[kMaxNamespaces][NVS_NS_NAME_MAX_SIZE] = {};
+    size_t count = 0;
+    nvs_iterator_t it = nullptr;
+    esp_err_t err = nvs_entry_find(NVS_DEFAULT_PART_NAME, nullptr, NVS_TYPE_ANY, &it);
+    while (err == ESP_OK) {
+        nvs_entry_info_t info{};
+        nvs_entry_info(it, &info);
+        bool known = false;
+        for (size_t i = 0; i < count && !known; ++i) {
+            known = std::strcmp(names[i], info.namespace_name) == 0;
+        }
+        bool kept = false;
+        for (size_t i = 0; i < keep_count && !kept; ++i) {
+            kept = std::strncmp(info.namespace_name, keep_prefixes[i], std::strlen(keep_prefixes[i])) == 0;
+        }
+        if (!known && !kept) {
+            if (count == kMaxNamespaces) {
+                nvs_release_iterator(it);
+                return ESP_ERR_NO_MEM;
+            }
+            std::strncpy(names[count], info.namespace_name, NVS_NS_NAME_MAX_SIZE - 1);
+            ++count;
+        }
+        err = nvs_entry_next(&it);
+    }
+    nvs_release_iterator(it);
+    if (err != ESP_ERR_NVS_NOT_FOUND) {
+        return err;
+    }
+
+    esp_err_t result = ESP_OK;
+    for (size_t i = 0; i < count; ++i) {
+        nvs_handle_t handle = 0;
+        err = nvs_open(names[i], NVS_READWRITE, &handle);
+        if (err == ESP_OK) {
+            err = nvs_erase_all(handle);
+            if (err == ESP_OK) {
+                err = nvs_commit(handle);
+            }
+            nvs_close(handle);
+        }
+        if (err != ESP_OK) {
+            ESP_LOGE(ctrl::TAG, "Erasing NVS namespace '%s' failed: %s", names[i], esp_err_to_name(err));
+            result = err;
+        } else {
+            ESP_LOGW(ctrl::TAG, "Erased NVS namespace '%s'", names[i]);
+        }
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------

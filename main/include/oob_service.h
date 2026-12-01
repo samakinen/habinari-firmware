@@ -55,9 +55,9 @@ extern "C" {
  *
  * A device that has never been committed puts *itself* into programming mode at
  * boot, because there is no other way in and nobody has told it anything yet.
- * Programming mode then lapses on its own
- * (CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S), so a board is never left
- * advertising because somebody walked away.
+ * Programming mode then lapses on its own after 15 minutes (KNstaX's
+ * ProgrammingControls), so a board is never left advertising because somebody
+ * walked away.
  *
  * Inside it, a link must be paired with LE Secure Connections and a six-digit
  * passkey derived from the device's eFuse root secret — the same root the KNX

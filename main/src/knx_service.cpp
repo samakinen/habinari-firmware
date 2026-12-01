@@ -22,6 +22,8 @@
 #include "knx/util/log.hpp"
 
 #include <cstdint>
+#include <iterator>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -165,6 +167,26 @@ void logIndividualAddress(HabinariApp &app)
              "unknown");
 }
 
+// The programming button's factory reset (control_service.h). Everything
+// outside the KNX stack goes first: the device's settings, Modbus, the
+// service channel, Wi-Fi. Then the stack's own factory reset, which is ETS's
+// Master Reset 02h and keeps what that keeps, the Data Secure sequence number
+// above all, and restarts the device. The stack's namespace and the legacy
+// tool key are not erased: erasing them would lose that sequence number and
+// change the device certificate.
+void factoryReset(HabinariApp &app)
+{
+    KNX_LOGW(TAG, "Factory reset: device settings, then the KNX stack");
+    const std::string stackNamespace(app.knxPersistenceNamespace());
+    const char *const keep[] = {stackNamespace.c_str(), kSecureNvsNamespace};
+    if (const esp_err_t err = control_service_erase_settings(keep, std::size(keep)); err != ESP_OK) {
+        KNX_LOGE(TAG, "Factory reset: device settings not all erased: %s", esp_err_to_name(err));
+    }
+    if (const auto reset = app.factoryReset(); reset.isError()) {  // restarts the device when it succeeds
+        KNX_LOGE(TAG, "Factory reset of the KNX stack failed: %d", static_cast<int>(reset.error()));
+    }
+}
+
 bool isOperational(const HabinariApp &app)
 {
     return app.lifecycleState() == DeviceLifecycleState::Operational;
@@ -192,10 +214,13 @@ void servicePass(HabinariApp &app, PublishSchedule &schedule, uint32_t startupJi
         KNX_LOGI(TAG, "Holding initial KNX publish for %u ms (boot-storm mitigation)",
                  static_cast<unsigned>(startupJitterMs));
     }
-    // A programming-mode toggle (button) is honoured on every pass, held
+    // The programming button's requests are honoured on every pass, held
     // publish or not, Operational or not.
-    if (control::takeProgrammingModeToggleRequest()) {
-        app.toggleProgrammingMode();
+    if (const auto request = control::takeProgrammingModeRequest()) {
+        app.requestProgrammingMode(*request);
+    }
+    if (control::takeFactoryResetRequest()) {
+        factoryReset(app);
     }
     // Offered once per control tick; the per-object transmit policy decides
     // what is actually worth a telegram.
@@ -393,15 +418,6 @@ void knxAdapterOnControlTick(uint32_t)
     }
 }
 
-bool knxAdapterIdentifyActive()
-{
-    if (g_state.mutex == nullptr) {
-        return false;
-    }
-    LockGuard lock(g_state.mutex);
-    return g_state.programmingModeActive;
-}
-
 }  // namespace
 }  // namespace habinari_knx::service
 
@@ -419,13 +435,14 @@ extern "C" const protocol_adapter_t knx_protocol_adapter = {
     // under the transmit policy, which is what decides whether a new reading is
     // worth a telegram. Publishing straight off the sensor task would bypass it.
     .on_sensor_data = nullptr,
-    .identify_active = knxAdapterIdentifyActive,
-    // KNX owns programming mode wherever it is compiled in. The flag lives in
-    // the stack's device object, ETS can set it over the bus, and the stack is
-    // only safe to touch from the KNX task — so the control service must not
-    // toggle it behind the stack's back. This adapter consumes the button
-    // request on its own task and reports the result back through
-    // control_service_set_programming_mode().
+    // Programming mode is not an identify request: the LED shows it anyway.
+    .identify_active = nullptr,
+    // KNX owns programming mode and the factory reset wherever it is compiled
+    // in. The flag lives in the stack's device object, ETS can set it over the
+    // bus, and the stack is only safe to touch from the KNX task — so the
+    // control service must not change it behind the stack's back. This adapter
+    // takes the button's requests on its own task and reports the mode back
+    // through control_service_set_programming_mode().
     .owns_programming_mode = true,
     // Required: on a board wired to a TP1 bus, a device that silently fails to
     // join it is worse than one that refuses to boot and says why.

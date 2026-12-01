@@ -334,7 +334,7 @@ Look for `device_secret` lines reporting the RNG sample statistics, the
 candidate root secret, and the FDSK and ETS certificate it would derive. The
 candidate is discarded and regenerated every boot until burning is enabled.
 While unprovisioned the device falls back to the legacy NVS-stored random tool
-key, which a factory reset still replaces.
+key, which a factory reset keeps (a full flash erase does not).
 
 ### Burning for real
 

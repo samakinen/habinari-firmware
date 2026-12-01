@@ -91,29 +91,28 @@ state, and every commissioning path is gated on it:
 | BLE | the radio at all — outside it the controller is torn down |
 | Modbus RTU | the address/baud commit, and the commissioning address for an unaddressed board |
 
-It is raised by holding the programming button for a second, by ETS on a KNX
+It is raised by a press of the programming button, by ETS on a KNX
 build, or by the board itself at first boot when nothing has ever been committed
 — there being no other way in at that point. The LED is lit for exactly as long
 as it lasts. **A board with its LED lit is the board that can be commissioned**,
 whatever protocol you reach it with, and that is the whole mental model an
 installer needs.
 
-It lapses on its own after `CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S`
-(default 900 s), because a device left selected is a device anybody within reach
-can re-address or pair with. The timeout is delivered as a synthetic button
-press, so a KNX build leaves programming mode through the same path ETS and the
-button already use rather than through a third mechanism nobody has reasoned
-about. It cannot interrupt an ETS download: programming mode is needed only for
-the individual-address write, and everything after that is normally addressed.
+It lapses on its own after 15 minutes, because a device left selected is a
+device anybody within reach can re-address or pair with. The timeout is KNstaX's
+`ProgrammingControls`, like the button: it asks for programming mode *off*, so a
+KNX build leaves programming mode through the same path ETS and the button
+already use, and a timeout that arrives after ETS has already ended programming
+mode changes nothing. It cannot interrupt an ETS download: programming mode is
+needed only for the individual-address write, and everything after that is
+normally addressed.
 
 Outside programming mode the radio is silent and the device cannot be found at
 all — `scan` returning nothing is correct behaviour, not a fault.
 
-> **Fixed along the way.** Before this, the button raised a toggle request that
-> only the KNX adapter consumed. On a Modbus-only or MQTT-only build nothing
-> ever picked it up, so the LED never lit and identify did nothing at all. The
-> control service now owns the flag whenever no adapter claims it — see
-> `protocol_adapter_t::owns_programming_mode`.
+On a build without KNX the control service applies programming-mode requests
+itself; with KNX the KNX adapter does, on its own task — see
+`protocol_adapter_t::owns_programming_mode`.
 
 
 ### Pairing
@@ -148,7 +147,10 @@ that fit the threat — the passkey is on the device (physical possession), the
 programming-mode window is minutes long and gated behind a button press, and
 bonding means the common case pairs once in a plant room rather than repeatedly
 in a corridor.
-A factory reset erases NVS, which revokes every bond along with everything else.
+A factory reset (the programming button held 10 s and released while the LED
+flashes, or the `0x04` command below) erases every setting, which revokes every
+bond along with everything else. On a KNX build it keeps what a KNX Master Reset
+keeps: the stack's Data Secure sequence number and the device certificate.
 
 ---
 

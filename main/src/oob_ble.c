@@ -627,7 +627,11 @@ static void restart_timer_cb(void *arg)
 {
     (void)arg;
     if (s_ctx.factory_reset_requested) {
-        control_service_factory_reset(); /* erases NVS, bonds included; reboots */
+        /* The programming button's factory reset: bonds and settings erased,
+         * on a KNX build the stack's own reset, then a restart (by the KNX task
+         * there, so this returns). */
+        control_service_request_factory_reset();
+        return;
     }
     esp_restart();
 }
@@ -645,7 +649,7 @@ static void leave_timer_cb(void *arg)
     /* Not a private "stop advertising": programming mode is the state, so this
      * goes out the front door and comes back through main.c's programming-mode
      * callback, taking the LED and the Modbus commissioning address with it. */
-    control_service_set_programming_mode(false);
+    control_service_request_programming_mode(false);
 }
 
 static int gap_event(struct ble_gap_event *event, void *arg)
@@ -999,7 +1003,7 @@ esp_err_t oob_service_start(void)
          * is the same state by definition. It lapses on the programming-mode
          * timeout like any other selection. */
         ESP_LOGW(TAG, "Device has never been commissioned — entering programming mode");
-        control_service_set_programming_mode(true);
+        control_service_request_programming_mode(true);
     }
 
     ESP_LOGI(TAG, "Out-of-band channel armed: %u settings, name '%s', passkey %s "
@@ -1011,8 +1015,8 @@ esp_err_t oob_service_start(void)
 
 void oob_service_set_programming_mode(bool active)
 {
-    /* Intent only. This is called from at least four task contexts — the button
-     * poll, the control tick's timeout, the KNX service when ETS sets the bit,
+    /* Intent only. This is called from at least three task contexts — the
+     * button poll (and its timeout), the KNX service when ETS sets the bit,
      * and this channel's own leave timer — and taking the radio down blocks on
      * the NimBLE host task. Reconciling in one known place (oob_service_loop())
      * is what makes the caller's context stop mattering. */

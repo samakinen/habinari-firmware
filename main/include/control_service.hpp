@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include "control_core.hpp"
 #include "control_service.h"
 #include "sensor_data.h"
@@ -61,16 +63,13 @@ struct ServiceState {
     // --- Programming mode -----------------------------------------------------
     // The board's one "this device is selected" state, and the only gate any
     // commissioning path has: KNX individual addressing, BLE pairing and Modbus
-    // re-addressing all wait on it. The PROG button raises the request; the KNX
-    // adapter claims it if present (its stack owns the flag and only its task
-    // may touch it), and otherwise the control task acts on it directly — which
-    // is why a Modbus-only build blinks at all.
+    // re-addressing all wait on it. The programming button (device_controls.cpp)
+    // asks for a state; the KNX adapter claims the request if present (its
+    // stack owns the flag and only its task may touch it), and otherwise it is
+    // applied at once.
     bool programmingModeActive{false};
-    bool programmingModeToggleRequested{false};
-    /// Tick count at which programming mode lapses, or 0 for no deadline. A
-    /// device left selected is a device anybody can re-address or pair with, so
-    /// it is not left selected.
-    TickType_t programmingModeDeadline{0};
+    std::optional<bool> programmingModeRequest{};
+    bool factoryResetRequested{false};
     control_programming_mode_callback_t programmingModeCallback{nullptr};
 
     /// Incremented once per completed control tick.
@@ -106,10 +105,15 @@ private:
     SemaphoreHandle_t mutex_;
 };
 
-/// Consume a pending programming-mode toggle request, if any. Adapters call
-/// this from their own loop; it clears the flag, so exactly one adapter acts
-/// on a press.
-bool takeProgrammingModeToggleRequest();
+/// Consume a pending programming-mode request, if any: the state asked for.
+/// The adapter that owns programming mode calls this from its own loop; it
+/// clears the request, so it is acted on once. A later request replaces an
+/// earlier one not yet taken.
+std::optional<bool> takeProgrammingModeRequest();
+
+/// Consume a pending factory reset request. The adapter that owns
+/// programming mode calls this from its own loop.
+bool takeFactoryResetRequest();
 
 }  // namespace control
 }  // namespace habinari

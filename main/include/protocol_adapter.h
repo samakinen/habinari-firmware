@@ -51,27 +51,30 @@ typedef struct protocol_adapter {
     /// rather than at the next tick.
     void (*on_sensor_data)(const sensor_data_t *data);
 
-    /// Does this adapter currently want the board LED lit? KNX programming mode
-    /// and a Modbus master's LED coil both answer yes here. Optional.
+    /// Does this adapter currently want the board LED lit? A Modbus master's
+    /// LED coil answers yes here. The lowest priority on the LED: programming
+    /// mode, a factory reset being armed and the service channel's identify
+    /// request all show over it (device_controls.cpp). Optional.
     bool (*identify_active)(void);
 
     /**
-     * True if this adapter, not the control service, owns programming mode.
+     * True if this adapter, not the control service, owns programming mode
+     * and the factory reset.
      *
      * Programming mode is the board's one protocol-neutral "this device is
-     * selected" state: the button raises it, the LED shows it, and BLE pairing
-     * and Modbus addressing are both gated on it. Normally the control service
-     * owns the flag and toggles it itself.
+     * selected" state: the button asks for it, the LED shows it, and BLE
+     * pairing and Modbus addressing are both gated on it. Normally the control
+     * service applies a request at once.
      *
      * KNX is the exception, and has to be. Its stack holds programming mode as
      * part of the device object, ETS can set it over the bus, and the stack is
-     * only safe to touch from the KNX task — so the service must not toggle the
-     * flag behind its back. An adapter that sets this consumes
-     * takeProgrammingModeToggleRequest() on its own task and reports the result
-     * back through control_service_set_programming_mode().
+     * only safe to touch from the KNX task — so the service must not change the
+     * flag behind its back. Its factory reset must also keep what a KNX Master
+     * Reset keeps. An adapter that sets this takes takeProgrammingModeRequest()
+     * and takeFactoryResetRequest() on its own task and reports the mode back
+     * through control_service_set_programming_mode().
      *
-     * At most one adapter may claim it; with none, the service does the work,
-     * which is why a Modbus-only build blinks its LED at all.
+     * At most one adapter may claim it.
      */
     bool owns_programming_mode;
 
@@ -96,8 +99,9 @@ void protocol_adapters_notify_sensor_data(const sensor_data_t *data);
 /// True if any adapter wants the LED lit.
 bool protocol_adapters_identify_active(void);
 
-/// True if some adapter owns programming mode, so the control service must
-/// leave the toggle request alone. See protocol_adapter_t::owns_programming_mode.
+/// True if some adapter owns programming mode and the factory reset, so the
+/// control service leaves their requests to it. See
+/// protocol_adapter_t::owns_programming_mode.
 bool protocol_adapters_own_programming_mode(void);
 
 #ifdef __cplusplus

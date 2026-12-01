@@ -27,8 +27,9 @@
  * to. An image with no adapter at all still boots, samples and controls — it
  * just has nobody to tell.
  *
- * What is left in this file is the board's own user interface: the programming
- * button and the LED. Neither knows which protocols are compiled in.
+ * The board's own user interface, the programming button and the LED, is
+ * device_controls.cpp; this file only runs it. Neither knows which protocols
+ * are compiled in.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -43,6 +44,7 @@
 #include "board.h"
 #include "control_service.h"
 #include "control_state.h"
+#include "device_controls.h"
 #include "oob_service.h"
 #include "protocol_adapter.h"
 #include "sensor_service.h"
@@ -50,7 +52,6 @@
 static const char *TAG = "app";
 
 static sensor_service_t s_sensor_service;
-static volatile bool s_programming_mode_active = false;
 
 // Called from the sensor task once per sampling cycle. One call, one owner: the
 // control service stores the record and fans it out to whichever adapters asked
@@ -78,92 +79,18 @@ static void on_sensor_data(const sensor_data_t *data)
     control_service_update_sensor_data(data);
 }
 
-// The one place the board's programming mode fans out. control_service owns the
-// state; this routes it to the LED and to the service channel, which advertises
-// exactly while it is set. On an image with no channel the second call is an
-// inline no-op, so this file still does not know which one it has.
+// Where the board's programming mode fans out. control_service owns the state;
+// this routes it to the service channel, which advertises exactly while it is
+// set (the LED reads it in device_controls.cpp). On an image with no channel
+// the call is an inline no-op, so this file still does not know which one it has.
 static void on_programming_mode_changed(bool active)
 {
-    s_programming_mode_active = active;
     oob_service_set_programming_mode(active);
 }
 
-// --- Programming button ----------------------------------------------------
-// Active low. One press does two different things depending on how long it is
-// held, and each action fires once per press rather than repeating while held.
-//
-// Both are protocol-neutral, and the first one is the only commissioning gate
-// this board has. Programming mode means "this device is selected", and every
-// protocol reads it the same way: KNX enters ETS programming mode, the BLE
-// service channel advertises, and an unaddressed Modbus slave comes up on the
-// commissioning address. One gesture, one LED, one meaning — a device the
-// installer has touched is the device that can be configured.
-//
-// It lapses by itself after CONFIG_HABINARI_PROGRAMMING_MODE_TIMEOUT_S, so
-// walking away is not the same as leaving the door open.
-#define BUTTON_POLL_PERIOD_MS 50
-#define BUTTON_LONG_PRESS_MS 1000  // enter/leave programming mode
-#define BUTTON_RESET_PRESS_MS 5000 // erase persisted state and reboot
-
-typedef enum {
-    BUTTON_ACTION_NONE = 0,
-    BUTTON_ACTION_PROGRAMMING_MODE,
-    BUTTON_ACTION_FACTORY_RESET,
-} button_action_t;
-
-static void handle_programming_button(void)
-{
-    static bool was_pressed = false;
-    static TickType_t pressed_at = 0;
-    static button_action_t handled = BUTTON_ACTION_NONE;
-
-    const bool pressed = (gpio_get_level(PIN_PROG_BTN) == 0);
-    if (pressed && !was_pressed) {
-        pressed_at = xTaskGetTickCount();
-        handled = BUTTON_ACTION_NONE;
-    } else if (!pressed) {
-        handled = BUTTON_ACTION_NONE;
-    } else {
-        const TickType_t held = xTaskGetTickCount() - pressed_at;
-        if (handled < BUTTON_ACTION_PROGRAMMING_MODE
-            && held >= pdMS_TO_TICKS(BUTTON_LONG_PRESS_MS)) {
-            ESP_LOGI(TAG, "Programming button long-press: toggling programming mode");
-            control_service_request_programming_mode_toggle();
-            handled = BUTTON_ACTION_PROGRAMMING_MODE;
-        } else if (handled < BUTTON_ACTION_FACTORY_RESET
-                   && held >= pdMS_TO_TICKS(BUTTON_RESET_PRESS_MS)) {
-            ESP_LOGW(TAG, "Programming button held %d ms: factory reset", BUTTON_RESET_PRESS_MS);
-            control_service_factory_reset();  // does not return: reboots
-            handled = BUTTON_ACTION_FACTORY_RESET;
-        }
-    }
-    was_pressed = pressed;
-}
-
-// Programming mode owns the LED while it is active — that is what an installer
-// looks for, and what KNX requires. Outside it the LED follows whatever the
-// adapters want (the Modbus LED coil, today).
-//
-// One state, one indication: because programming mode is now also what gates the
-// service channel and Modbus addressing, a lit LED means exactly "this is the
-// device that can be commissioned right now".
-//
-// An OOB BLE client is necessarily inside programming mode already — that is
-// how it got connected — so the LED is already steady-on for the whole
-// session; ORing a second "on" into that would be invisible. The OOB identify
-// request therefore overrides with an actual blink instead, which is the only
-// thing that can stand out against a steady LED and is what tells an installer
-// apart which physical unit they are holding a link to.
-#define OOB_IDENTIFY_BLINK_PERIOD_MS 400
-static void update_led(void)
-{
-    bool on = s_programming_mode_active || protocol_adapters_identify_active();
-    if (oob_service_identify_active()) {
-        const TickType_t half_period = pdMS_TO_TICKS(OOB_IDENTIFY_BLINK_PERIOD_MS) / 2;
-        on = (xTaskGetTickCount() / half_period) % 2 == 0;
-    }
-    gpio_set_level(PIN_LED, on ? 1 : 0);
-}
+// The button is sampled this often: well inside its 50 ms debounce, and fine
+// enough for the LED's 5 Hz flash.
+#define DEVICE_CONTROLS_PERIOD_MS 10
 
 // Log levels for the whole image, set once before anything starts logging.
 // They used to be set from inside the KNX task, which made one adapter decide
@@ -255,13 +182,12 @@ void app_main(void)
     }
 
     for (;;) {
-        handle_programming_button();
+        device_controls_service();
         // Owns the BLE radio's bring-up and tear-down. Here rather than in the
         // programming-mode callback because taking the radio down blocks on the
         // NimBLE host task, and that callback runs on whichever task changed the
-        // mode — the control tick, the KNX service, or the channel's own timer.
+        // mode — this loop, the KNX service, or the channel's own timer.
         oob_service_loop();
-        update_led();
-        vTaskDelay(pdMS_TO_TICKS(BUTTON_POLL_PERIOD_MS));
+        vTaskDelay(pdMS_TO_TICKS(DEVICE_CONTROLS_PERIOD_MS));
     }
 }
