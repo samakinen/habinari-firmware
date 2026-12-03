@@ -23,6 +23,8 @@
 #include "device_identity.hpp"
 #include "device_secret.hpp"
 
+#include "knx/security/device_certificate.hpp"
+
 #include <array>
 #include <cstring>
 #include <random>
@@ -400,59 +402,18 @@ void test_pool_finish_is_single_shot()
     TEST_ASSERT_FALSE(pool.finish(out));
 }
 
-// --- Certificate encoding -------------------------------------------------
-
-// Golden computed independently in Python (base32 of serial || fdsk || crc4,
-// truncated to 36 characters and grouped in sixes). This is the string an
-// installer types into ETS, so it is the contract the dry run prints against.
-void test_certificate_golden()
-{
-    const Fdsk fdsk = {0x0C, 0x55, 0x55, 0x40, 0x6B, 0x87, 0xFE, 0xA1,
-                       0xD8, 0x45, 0x81, 0x9A, 0xAB, 0x25, 0x35, 0x31};
-    char certificate[identity::kCertificateBufferSize] = {};
-    identity::formatDeviceCertificate(testSerial(), fdsk, certificate, sizeof(certificate));
-
-    TEST_ASSERT_EQUAL_STRING("ERXSQE-JCGMGF-KVKANO-D75IOY-IWAZVK-ZFGUYX", certificate);
-    TEST_ASSERT_EQUAL_UINT32(identity::kCertificateChars + 5,
-                             static_cast<uint32_t>(std::strlen(certificate)));
-}
+// --- Certificate ----------------------------------------------------------
 
 // The certificate the dry run prints must be the one the device derives, so
-// the whole chain root -> FDSK -> certificate is pinned end to end.
+// the whole chain root -> FDSK -> certificate is pinned end to end. The
+// encoding itself is KNstaX's, tested there with this vector too.
 void test_certificate_matches_derived_fdsk()
 {
     Fdsk fdsk{};
     TEST_ASSERT_TRUE(secret::deriveFdsk(kTestRoot, testSerial(), fdsk));
 
-    char certificate[identity::kCertificateBufferSize] = {};
-    identity::formatDeviceCertificate(testSerial(), fdsk, certificate, sizeof(certificate));
-    TEST_ASSERT_EQUAL_STRING("ERXSQE-JCGMGF-KVKANO-D75IOY-IWAZVK-ZFGUYX", certificate);
-}
-
-void test_certificate_uses_base32_alphabet_and_grouping()
-{
-    const Fdsk fdsk = {};
-    char certificate[identity::kCertificateBufferSize] = {};
-    identity::formatDeviceCertificate(testSerial(), fdsk, certificate, sizeof(certificate));
-
-    size_t chars = 0;
-    for (size_t i = 0; certificate[i] != '\0'; ++i) {
-        const char c = certificate[i];
-        if (c == '-') {
-            TEST_ASSERT_EQUAL_UINT32(0u, static_cast<uint32_t>(chars % 6));
-            continue;
-        }
-        TEST_ASSERT_TRUE((c >= 'A' && c <= 'Z') || (c >= '2' && c <= '7'));
-        chars++;
-    }
-    TEST_ASSERT_EQUAL_UINT32(identity::kCertificateChars, static_cast<uint32_t>(chars));
-}
-
-void test_crc4_golden()
-{
-    TEST_ASSERT_EQUAL_HEX8(0x0D, identity::crc4(std::span<const uint8_t>(kTestSerial, 6)));
-    const uint8_t zeros[4] = {};
-    TEST_ASSERT_EQUAL_HEX8(0x00, identity::crc4(std::span<const uint8_t>(zeros, 4)));
+    const auto certificate = knx::security::formatDeviceCertificate(testSerial(), fdsk);
+    TEST_ASSERT_EQUAL_STRING("ERXSQE-JCGMGF-KVKANO-D75IOY-IWAZVK-ZFGUYX", certificate.data());
 }
 
 void test_tohex_separator_and_truncation()
@@ -478,24 +439,6 @@ void test_tohex_separator_and_truncation()
     char tight[4] = {};
     identity::toHex(std::span<const uint8_t>(bytes, 3), '\0', tight, sizeof(tight));
     TEST_ASSERT_EQUAL_STRING("00", tight);
-}
-
-// The boot report's certificate decision (knx_data_secure.cpp): fresh
-// device, after an ETS download, after a Factory Reset.
-void test_certificate_decision(void)
-{
-    using habinari::identity::CertificateDecision;
-    using habinari::identity::certificateDecision;
-    // Fresh / after Factory Reset: the FDSK is the key in force.
-    TEST_ASSERT_TRUE(certificateDecision(true, true, true) == CertificateDecision::Print);
-    // ETS installed its own key.
-    TEST_ASSERT_TRUE(certificateDecision(true, true, false) == CertificateDecision::EtsKeyInForce);
-    TEST_ASSERT_TRUE(certificateDecision(false, true, false) == CertificateDecision::EtsKeyInForce);
-    // No serial: nothing to print, whatever the key.
-    TEST_ASSERT_TRUE(certificateDecision(false, true, true) == CertificateDecision::NoSerial);
-    // No key at all (the FDSK could not be resolved): the certificate is all
-    // the installer has to go on.
-    TEST_ASSERT_TRUE(certificateDecision(true, false, false) == CertificateDecision::Print);
 }
 
 int main()
@@ -525,12 +468,8 @@ int main()
     RUN_TEST(test_pool_finish_requires_entropy);
     RUN_TEST(test_pool_finish_is_single_shot);
 
-    RUN_TEST(test_certificate_golden);
     RUN_TEST(test_certificate_matches_derived_fdsk);
-    RUN_TEST(test_certificate_uses_base32_alphabet_and_grouping);
-    RUN_TEST(test_crc4_golden);
     RUN_TEST(test_tohex_separator_and_truncation);
-    RUN_TEST(test_certificate_decision);
 
     return UNITY_END();
 }

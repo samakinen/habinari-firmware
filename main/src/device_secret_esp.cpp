@@ -21,6 +21,8 @@
 #include "device_identity.hpp"
 #include "device_secret.h"
 
+#include "knx/security/device_certificate.hpp"
+
 #include "bootloader_random.h"
 #include "esp_efuse.h"
 #include "esp_hmac.h"
@@ -133,9 +135,8 @@ void logCandidate(const RootSecret &root, Serial serial, const Fdsk &fdsk)
                     sizeof(fdskHex));
     ESP_LOGW(TAG, "DRY RUN FDSK that this root would derive: %s", fdskHex);
 
-    char certificate[identity::kCertificateBufferSize] = {};
-    identity::formatDeviceCertificate(serial, fdsk, certificate, sizeof(certificate));
-    ESP_LOGW(TAG, "DRY RUN device certificate: %s", certificate);
+    const auto certificate = knx::security::formatDeviceCertificate(serial, fdsk);
+    ESP_LOGW(TAG, "DRY RUN device certificate: %s", certificate.data());
     ESP_LOGW(TAG,
              "DRY RUN: no eFuse was written. This candidate is discarded; a different one is "
              "generated on every boot until CONFIG_HABINARI_ROOT_SECRET_BURN is enabled.");

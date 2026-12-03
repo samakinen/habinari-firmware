@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "knx/product/sending_gate.hpp"
+
 #include <cstdint>
 
 /**
@@ -16,15 +18,16 @@
  *     and re-offering every object that often would burn CPU on suppression
  *     decisions that cannot have changed.
  *   - Boot-storm mitigation: nothing is published until a per-device random
- *     release tick, so a bus-wide power-up does not make every device transmit
- *     at t=0. Sensor updates keep accumulating meanwhile and go out together
- *     once the gate opens.
+ *     delay after the start is over, so a bus-wide power-up does not make
+ *     every device transmit at t=0. Sensor updates keep accumulating meanwhile
+ *     and go out together once sending starts.
  *   - Becoming Operational means the association table is now the project's,
  *     so that is when "which objects did ETS actually link?" is answered: on
  *     every boot of a commissioned device, and on every return to Operational
  *     — whether programming mode was left from ETS or with the button.
  *
  * Nothing is published, and nothing reported, outside the Operational state.
+ * The last two rules are KNstaX's SendingGate; the first is this device's.
  *
  * Platform-free so the gating can be driven tick by tick on the host. Ticks are
  * the FreeRTOS tick count, compared with wrap-around arithmetic.
@@ -37,12 +40,12 @@ public:
     /// What the loop should do on this pass, in this order.
     struct Pass {
         bool reportUnlinkedPorts{false};  ///< the device has just become Operational
-        bool announceHold{false};         ///< first pass held back by the startup gate
+        bool announceHold{false};         ///< first pass held back by the start delay
         bool publish{false};              ///< offer every transmitting port now
     };
 
-    /// @p releaseTick: the first tick at which publishing may start.
-    constexpr explicit PublishSchedule(uint32_t releaseTick) : releaseTick_(releaseTick) {}
+    /// The device started at @p startTick; it publishes from @p delayTicks later.
+    constexpr PublishSchedule(uint32_t startTick, uint32_t delayTicks) : gate_(startTick, delayTicks) {}
 
     /// A control tick has completed: the next open pass publishes.
     constexpr void controlTick() { due_ = true; }
@@ -54,38 +57,20 @@ public:
     /// download. A toggle the loop makes this pass is the next pass's input.
     constexpr Pass begin(uint32_t nowTick, bool operational)
     {
+        const auto step = gate_.update(nowTick, operational);
         Pass pass{};
-        pass.reportUnlinkedPorts = operational && !wasOperational_;
-        wasOperational_ = operational;
-        if (!operational) {
-            return pass;
-        }
-        if (!released(nowTick, releaseTick_)) {
-            if (!holdAnnounced_) {
-                pass.announceHold = true;
-                holdAnnounced_ = true;
-            }
-        } else if (due_) {
+        pass.reportUnlinkedPorts = step.becameOperational;
+        pass.announceHold = step.holdStarted;
+        if (gate_.sending() && due_) {
             pass.publish = true;
             due_ = false;
         }
         return pass;
     }
 
-    /// True once @p nowTick has reached @p releaseTick, across tick wrap-around.
-    static constexpr bool released(uint32_t nowTick, uint32_t releaseTick)
-    {
-        return static_cast<int32_t>(nowTick - releaseTick) >= 0;
-    }
-
 private:
-    uint32_t releaseTick_;
-    // The lifecycle the previous pass observed. Nothing has been observed
-    // before the first pass, which therefore sees a commissioned device's
-    // boot as the transition into Operational that it is.
-    bool wasOperational_{false};
+    knx::product::SendingGate gate_;
     bool due_{true};
-    bool holdAnnounced_{false};
 };
 
 }  // namespace habinari_knx

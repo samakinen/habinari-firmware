@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <type_traits>
 
 using namespace knx;
@@ -90,7 +91,11 @@ void publishPort(HabinariApp &app, HabinariPort port, T value, const char *label
 // rather than only after a parameter download, which keeps it in step with the
 // "reconfigure-from-settings-every-tick" pattern used for the controllers.
 // Write-only CommandPorts never transmit and are intentionally absent.
-void applyTransmitPolicies(HabinariApp &app, const Settings &settings)
+//
+// Calls @p use(port, policy) for every port that has a policy, so the same
+// list serves applyTransmitPolicies and reserveTransmitPolicies.
+template <typename Use>
+void forEachTransmitPolicy(const Settings &settings, Use &&use)
 {
     const uint32_t heartbeatMs = settings.heartbeatSeconds * 1000u;
     const uint32_t minRepMs = settings.minRepTimeSeconds * 1000u;
@@ -136,7 +141,7 @@ void applyTransmitPolicies(HabinariApp &app, const Settings &settings)
         {HabinariPort::TemperatureTrend, settings.roomTemperatureCovK},
     };
     for (const auto &entry : covPorts) {
-        (void)app.setTransmitPolicy(entry.port, covPolicy(entry.threshold));
+        use(entry.port, covPolicy(entry.threshold));
     }
 
     // Discrete states, enumerations and status words: any change is meaningful,
@@ -183,7 +188,7 @@ void applyTransmitPolicies(HabinariApp &app, const Settings &settings)
         HabinariPort::WindowOpenDetected,
     };
     for (const auto port : kDiscretePorts) {
-        (void)app.setTransmitPolicy(port, discrete);
+        use(port, discrete);
     }
 
     // Alarms are exempt from the minimum repetition time. That floor exists to
@@ -198,8 +203,15 @@ void applyTransmitPolicies(HabinariApp &app, const Settings &settings)
         HabinariPort::DeviceFault,
     };
     for (const auto port : kAlarmPorts) {
-        (void)app.setTransmitPolicy(port, alarm);
+        use(port, alarm);
     }
+}
+
+void applyTransmitPolicies(HabinariApp &app, const Settings &settings)
+{
+    forEachTransmitPolicy(settings, [&app](HabinariPort port, const GroupObjectTransmitPolicy &policy) {
+        (void)app.setTransmitPolicy(port, policy);
+    });
 }
 
 // Offer every transmitting port its value (knx_port_values.hpp). The transmit
@@ -225,23 +237,11 @@ void publishValues(HabinariApp &app, const PortValues &values)
 // commissioned device, and each return from programming mode or a download.
 void reportUnlinkedPorts(HabinariApp &app)
 {
-    const auto &compiled = app.compiledEndpoint();
-    const auto &runtimeObjects = compiled.runtime.communicationObjects;
-    const auto &exportObjects = compiled.exportDescriptor.communicationObjects;
-
-    unsigned unlinked = 0;
-    for (size_t slot = 0; slot < runtimeObjects.size(); ++slot) {
-        const auto &descriptor = runtimeObjects[slot];
-        if (!descriptor.transmit || app.isPortLinked(descriptor.logicalId)) {
-            continue;
-        }
-        ++unlinked;
-        KNX_LOGI(TAG,
-                 "CO #%u \"%.*s\" has no group address - not transmitted",
-                 static_cast<unsigned>(exportObjects[slot].exportNumber),
-                 static_cast<int>(exportObjects[slot].displayName.size()),
-                 exportObjects[slot].displayName.data());
-    }
+    const unsigned unlinked =
+        app.forEachUnlinkedTransmitObject([](auto, uint16_t number, std::string_view name) {
+            KNX_LOGI(TAG, "CO #%u \"%.*s\" has no group address - not transmitted",
+                     static_cast<unsigned>(number), static_cast<int>(name.size()), name.data());
+        });
 
     if (unlinked == 0) {
         KNX_LOGI(TAG, "All transmitting communication objects are linked");
@@ -262,6 +262,20 @@ void configureTransmitShaping(HabinariApp &app)
         .maxTelegrams = kMaxUnsolicitedTelegramsPerWindow,
         .perWindowMs = kTelegramRateWindowMs,
         .minGapMs = 0,
+    });
+}
+
+void reserveTransmitPolicies(HabinariApp &app)
+{
+    // The first policy that is not the inert default allocates its slot. The
+    // policies are applied from the service loop, after start-up, and a
+    // setting can make one non-inert at any time (ETS, Modbus, the service
+    // channel), so every port that ever gets one has its slot now.
+    forEachTransmitPolicy(Settings{}, [&app](HabinariPort port, const GroupObjectTransmitPolicy &) {
+        if (const auto reserved = app.reserveTransmitPolicy(port); reserved.isError()) {
+            KNX_LOGW(TAG, "Transmit policy not reserved for port %u: %d",
+                     static_cast<unsigned>(port), static_cast<int>(reserved.error()));
+        }
     });
 }
 

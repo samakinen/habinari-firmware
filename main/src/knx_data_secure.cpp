@@ -15,6 +15,7 @@
 #include "esp_random.h"
 #include "nvs.h"
 
+#include "knx/security/device_certificate.hpp"
 #include "knx/util/log.hpp"
 
 #include <algorithm>
@@ -62,11 +63,11 @@ namespace {
 // must agree (see the static_assert above).
 constexpr const char *kSecureNvsToolKeyBlob = "tool_key";
 
-// Hex, base32, CRC-4 and ETS device-certificate rendering now live in
-// device_identity.hpp so the root-secret dry run can print the same
-// certificate and the encoding is covered by host tests.
-using habinari::identity::formatDeviceCertificate;
+// The ETS device certificate and whether it is the one ETS needs now are
+// KNstaX's (knx/security/device_certificate.hpp); the root-secret dry run
+// prints the same one.
 using habinari::identity::toHex;
+using knx::security::DeviceCertificateStatus;
 
 // Load the persisted KNX Data Secure tool key, generating and storing a fresh
 // random one on first boot. Returns true on success; `created` reports whether
@@ -200,14 +201,12 @@ void reportDataSecure(HabinariApp &app, const KnxSerialNumber &serial,
 
     // Log the key in hex so an installer can capture it locally and enter
     // it, together with the serial number, into ETS for secure
-    // commissioning, while it is the key in force. hasEtsToolKey() is only
-    // "some tool key is set"; what decides is whether the key in force IS
-    // the factory key.
-    const bool factoryKeyInForce = app.toolKeyInForceIs(factoryKey.key);
-    const auto decision = habinari::identity::certificateDecision(serial.valid, app.hasEtsToolKey(),
-                                                                  factoryKeyInForce);
+    // commissioning, while it is the key in force. What decides is whether
+    // the key in force IS the factory key, not whether some key is set.
+    (void)serial;  // the certificate takes the serial number ETS reads
+    const auto status = app.deviceCertificateStatus(factoryKey.key);
 
-    if (decision == habinari::identity::CertificateDecision::EtsKeyInForce) {
+    if (status == DeviceCertificateStatus::ToolKeyReplaced) {
         KNX_LOGW(TAG,
                  "KNX Data Secure available (mode %s, set by ETS). Keeping the "
                  "tool key already on the device; the factory key is only valid "
@@ -240,22 +239,23 @@ void reportDataSecure(HabinariApp &app, const KnxSerialNumber &serial,
     // FDSK that is no longer in force with "Device is secured with a key
     // not known within this project", and re-entering the same certificate
     // can never change that.
-    switch (decision) {
-        case habinari::identity::CertificateDecision::NoSerial:
+    switch (status) {
+        case DeviceCertificateStatus::NoSerialNumber:
             KNX_LOGW(TAG, "KNX Data Secure device certificate unavailable: no serial number");
             break;
-        case habinari::identity::CertificateDecision::EtsKeyInForce:
+        case DeviceCertificateStatus::ToolKeyReplaced:
             KNX_LOGW(TAG,
                      "KNX Data Secure device certificate NOT printed: the Tool Key in "
                      "force was installed by ETS, so the factory certificate would not "
                      "be accepted. Use the project that commissioned this device, or "
                      "factory-reset it and use the certificate printed on the next boot.");
             break;
-        case habinari::identity::CertificateDecision::Print: {
-            char certificate[habinari::identity::kCertificateBufferSize] = {};
-            formatDeviceCertificate(std::span<const uint8_t, 6>(serial.bytes, 6), factoryKey.key,
-                                    certificate, sizeof(certificate));
-            KNX_LOGW(TAG, "KNX Data Secure device certificate (enter in ETS): %s", certificate);
+        case DeviceCertificateStatus::Valid: {
+            // PID_SERIAL_NUMBER as ETS reads it: what the certificate must carry.
+            const auto deviceSerial = app.deviceObject().getSerialNumber();
+            const auto certificate = knx::security::formatDeviceCertificate(
+                std::span<const uint8_t, 6>(deviceSerial.data(), 6), factoryKey.key);
+            KNX_LOGW(TAG, "KNX Data Secure device certificate (enter in ETS): %s", certificate.data());
             break;
         }
     }

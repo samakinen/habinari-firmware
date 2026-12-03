@@ -137,6 +137,9 @@ void seedStateFromParameters(HabinariApp &app);
 void configureTransmitShaping(HabinariApp &app);
 /// Re-derive every transmitting port's transmit policy from the settings.
 void refreshTransmitPolicies(HabinariApp &app);
+/// Reserve the transmit policy slot of every port that gets a policy, so that
+/// refreshTransmitPolicies() never allocates. At start, before the heap is locked.
+void reserveTransmitPolicies(HabinariApp &app);
 /// Every transmitting port's value, from one copy of the state taken under the
 /// control lock. Both the publish path and the read responses use it, so a
 /// read answers exactly what publication sends (knx_port_values.hpp).

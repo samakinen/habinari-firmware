@@ -39,6 +39,8 @@ add_executable(test_device_secret
     "${MAIN_DIR}/src/device_identity.cpp"
 )
 target_include_directories(test_device_secret PRIVATE "${MAIN_DIR}/include")
+# The ETS device certificate is KNstaX's, header-only.
+target_include_directories(test_device_secret SYSTEM PRIVATE "${REPO_ROOT}/components/KNstaX/include")
 target_link_libraries(test_device_secret PRIVATE unity ${MBEDCRYPTO_LIBRARY})
 target_compile_options(test_device_secret PRIVATE -Wall -Wextra)
 

@@ -406,7 +406,7 @@ PublishSchedule::Pass pass(PublishSchedule &schedule, uint32_t tick, bool operat
 
 void test_nothing_is_published_outside_operational()
 {
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     for (uint32_t tick = 0; tick < 5; ++tick) {
         schedule.controlTick();
         const auto p = pass(schedule, tick, false);
@@ -418,7 +418,7 @@ void test_nothing_is_published_outside_operational()
 
 void test_the_startup_gate_holds_then_publishes_once_per_tick()
 {
-    PublishSchedule schedule(100);
+    PublishSchedule schedule(0, 100);
 
     // Held: announced once, nothing published, however many ticks arrive.
     auto p = pass(schedule, 10, true);
@@ -441,7 +441,7 @@ void test_the_startup_gate_holds_then_publishes_once_per_tick()
 
 void test_the_first_open_pass_publishes_without_waiting_for_a_tick()
 {
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     TEST_ASSERT_TRUE(pass(schedule, 0, true).publish);
 }
 
@@ -449,19 +449,17 @@ void test_the_startup_gate_survives_tick_wraparound()
 {
     const uint32_t release = 5;           // wrapped past zero
     const uint32_t before = 0xFFFFFFF0u;  // 21 ticks earlier
-    PublishSchedule schedule(release);
+    PublishSchedule schedule(before, 21u);
     TEST_ASSERT_FALSE(pass(schedule, before, true).publish);
+    TEST_ASSERT_FALSE(pass(schedule, release - 1u, true).publish);
     TEST_ASSERT_TRUE(pass(schedule, release, true).publish);
-
-    TEST_ASSERT_FALSE(PublishSchedule::released(0xFFFFFFFFu, 0));
-    TEST_ASSERT_TRUE(PublishSchedule::released(0, 0xFFFFFFFFu));
 }
 
 void test_a_commissioned_device_reports_unlinked_ports_on_every_boot()
 {
     // Nothing has been observed before the first pass, so a device that
     // boots Operational has just become Operational — once.
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     TEST_ASSERT_TRUE(pass(schedule, 0, true).reportUnlinkedPorts);
     TEST_ASSERT_FALSE(pass(schedule, 1, true).reportUnlinkedPorts);
     TEST_ASSERT_FALSE(pass(schedule, 2, true).reportUnlinkedPorts);
@@ -469,7 +467,7 @@ void test_a_commissioned_device_reports_unlinked_ports_on_every_boot()
 
 void test_a_fresh_device_reports_once_ets_gives_it_an_address()
 {
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     TEST_ASSERT_FALSE(pass(schedule, 0, false).reportUnlinkedPorts);
     TEST_ASSERT_FALSE(pass(schedule, 1, false).reportUnlinkedPorts);
     TEST_ASSERT_TRUE(pass(schedule, 2, true).reportUnlinkedPorts);
@@ -480,7 +478,7 @@ void test_leaving_programming_mode_from_ets_reports()
 {
     // ETS ends programming mode over the bus, inside the stack's loop(): the
     // next pass's top-of-pass reading already sees Operational.
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     (void)pass(schedule, 0, true);
     TEST_ASSERT_FALSE(pass(schedule, 1, false).reportUnlinkedPorts);  // ETS entered it
     TEST_ASSERT_FALSE(pass(schedule, 2, false).reportUnlinkedPorts);  // download
@@ -493,7 +491,7 @@ void test_leaving_programming_mode_with_the_button_reports()
     // turns programming mode off still read Commissioning; the next one
     // reads Operational and sees the transition. A reading taken after the
     // button was acted on would miss it.
-    PublishSchedule schedule(0);
+    PublishSchedule schedule(0, 0);
     (void)pass(schedule, 0, true);
     // Button: on. This pass read Operational; programming mode starts after it.
     TEST_ASSERT_FALSE(pass(schedule, 1, true).reportUnlinkedPorts);

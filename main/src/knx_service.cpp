@@ -266,6 +266,7 @@ void knxServiceTask(void *arg)
 
     assignSerialNumber(app, serial);
     configureTransmitShaping(app);
+    reserveTransmitPolicies(app);
     reportDataSecure(app, serial, factoryKey);
     logIndividualAddress(app);
     seedStateFromParameters(app);
@@ -305,7 +306,7 @@ void knxServiceTask(void *arg)
     // The rate limiter (configureTransmitShaping) additionally spreads whatever
     // burst does occur.
     const uint32_t startupJitterMs = startupPublishJitterMs();
-    PublishSchedule schedule(xTaskGetTickCount() + pdMS_TO_TICKS(startupJitterMs));
+    PublishSchedule schedule(xTaskGetTickCount(), pdMS_TO_TICKS(startupJitterMs));
 
     // Startup is this task's stack peak, and it is now behind us.
     logStackHeadroom("start-up");
