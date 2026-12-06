@@ -125,6 +125,15 @@ esp_err_t protocol_adapters_start_all(void)
     return first_required_error;
 }
 
+void protocol_adapters_notify_startup_complete(void)
+{
+    for (size_t i = 0; i < ADAPTER_COUNT; ++i) {
+        if (s_adapters[i]->on_startup_complete != NULL) {
+            s_adapters[i]->on_startup_complete();
+        }
+    }
+}
+
 void protocol_adapters_notify_tick(uint32_t generation)
 {
     for (size_t i = 0; i < ADAPTER_COUNT; ++i) {

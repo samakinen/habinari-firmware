@@ -102,6 +102,10 @@ struct KnxAdapterState {
     // Raised on a lifecycle change (from whichever task reports it), consumed
     // by the service loop, which logs the KNX tasks' stack headroom.
     std::atomic<bool> stackCheckPending{false};
+    // Start-up steps behind us, of two: the stack has started (service task)
+    // and app_main has started everything else (on_startup_complete). On
+    // KNXnet/IP either can come last; whichever makes it two locks the heap.
+    std::atomic<uint8_t> startupStepsDone{0};
 #if defined(CONFIG_HABINARI_KNX_MEDIUM_IP)
     // Raised from the Wi-Fi event loop when the interface gains an address, so
     // the service task republishes what ETS reads back. Consumed the same way

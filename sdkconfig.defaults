@@ -104,6 +104,14 @@ CONFIG_KNX_RX_TASK_STACK_SIZE=8192
 # compile-time gate at 4 those calls are compiled out and nothing is logged.
 # Production (sdkconfig.defaults.prod) drops it back to 3.
 CONFIG_KNX_LOG_LEVEL=4
+# The heap is locked once start-up is over (knx_service.cpp, startupStepDone):
+# an operator new after that traps in a debug build and aborts in a release
+# build, so a steady-state allocation is found on the bench instead of
+# fragmenting the heap in the field. ESP-IDF's NVS allocates through its own
+# heap_caps_malloc and the C components through malloc, neither of which this
+# policy sees. Checked on a TP1 board through ETS downloads with Data Secure,
+# group traffic and the programming button.
+CONFIG_KNX_HEAP_POLICY_INIT_ONLY=y
 # Every variant layers its overlay on top of this file, so the flash size and
 # partition table are stated here only.
 # Board has 4 MB flash; the default 2 MB left half of it unreachable.

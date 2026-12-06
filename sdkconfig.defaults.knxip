@@ -60,6 +60,11 @@ CONFIG_KNX_RESTART_PROCESS_TIME_S=15
 # KNXnet/IP frame is an order of magnitude larger than a TP1 one.
 CONFIG_KNX_RX_TASK_STACK_SIZE=8192
 
+# The heap stays unlocked here. sdkconfig.defaults locks it after start-up on
+# TP1, where that has been checked on a board; the KNXnet/IP endpoint and the
+# Device Management connections over TCP have not been run with a locked heap.
+CONFIG_KNX_HEAP_POLICY_FREE=y
+
 # This variant carries more than any other: the KNX stack and KNXnet/IP, KNX
 # Secure, Wi-Fi, the BLE service channel and Modbus. That does not fit in the
 # 1.92 MB app partition at -Og with the bring-up log strings compiled in, so

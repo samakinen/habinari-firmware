@@ -181,6 +181,9 @@ void app_main(void)
                  esp_err_to_name(sensor_err));
     }
 
+    // Everything is started. On a KNX image this locks the heap.
+    protocol_adapters_notify_startup_complete();
+
     for (;;) {
         device_controls_service();
         // Owns the BLE radio's bring-up and tear-down. Here rather than in the

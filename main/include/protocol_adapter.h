@@ -40,6 +40,11 @@ typedef struct protocol_adapter {
     /// service is running so control_state_get() is already answerable.
     esp_err_t (*start)(void);
 
+    /// Called once, from app_main, when every adapter and service has been
+    /// started: what allocates only while the device starts is behind it.
+    /// Optional. The KNX adapter locks the heap here (KNX_HEAP_POLICY).
+    void (*on_startup_complete)(void);
+
     /// Called after every control tick, from the control task. MUST NOT BLOCK —
     /// wake your own task and return. `generation` increments once per tick, so
     /// an adapter that missed ticks can tell.
@@ -93,6 +98,7 @@ const protocol_adapter_t *const *protocol_adapters(size_t *count);
 esp_err_t protocol_adapters_start_all(void);
 
 /// Fan-outs. Safe to call with no adapters compiled in.
+void protocol_adapters_notify_startup_complete(void);
 void protocol_adapters_notify_tick(uint32_t generation);
 void protocol_adapters_notify_sensor_data(const sensor_data_t *data);
 

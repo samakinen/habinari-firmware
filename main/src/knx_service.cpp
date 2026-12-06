@@ -19,6 +19,7 @@
 
 #include "knx/platform/esp32_platform.hpp"
 #include "knx/product/commissioned_product.hpp"
+#include "knx/util/heap.hpp"
 #include "knx/util/log.hpp"
 
 #include <cstdint>
@@ -88,6 +89,23 @@ void reportStartResult(esp_err_t result)
     } else if (result != ESP_OK) {
         KNX_LOGE(TAG, "KNX failed to start after boot had moved on: %s", esp_err_to_name(result));
     }
+}
+
+// One of the two start-up steps is behind us (KnxAdapterState::startupStepsDone).
+// After the second, an allocation is a defect: with KNX_HEAP_POLICY=init_only
+// it traps in a debug build and aborts in a release build
+// (knx/util/heap.hpp), so a stray steady-state allocation shows up on the
+// bench instead of fragmenting the heap of a device that runs for years.
+void startupStepDone()
+{
+    if (g_knx.startupStepsDone.fetch_add(1u) + 1u != 2u) {
+        return;
+    }
+    knx::heap::lock();
+#if defined(CONFIG_KNX_HEAP_POLICY_INIT_ONLY)
+    KNX_LOGI(TAG, "Start-up over: heap locked after %u allocations",
+             static_cast<unsigned>(knx::heap::allocationCount()));
+#endif
 }
 
 esp_err_t toEspErr(util::ErrorCode error)
@@ -311,6 +329,7 @@ void knxServiceTask(void *arg)
     // Startup is this task's stack peak, and it is now behind us.
     logStackHeadroom("start-up");
 
+    startupStepDone();
     reportStartResult(ESP_OK);
 
     for (;;) {
@@ -419,6 +438,12 @@ void knxAdapterOnControlTick(uint32_t)
     }
 }
 
+// From app_main, once every service has started.
+void knxAdapterOnStartupComplete()
+{
+    startupStepDone();
+}
+
 }  // namespace
 }  // namespace habinari_knx::service
 
@@ -431,6 +456,7 @@ extern "C" const protocol_adapter_t knx_protocol_adapter = {
     .name = "knx-tp1",
 #endif
     .start = knxAdapterStart,
+    .on_startup_complete = knxAdapterOnStartupComplete,
     .on_control_tick = knxAdapterOnControlTick,
     // No on_sensor_data hook: measurements are published from the control tick
     // under the transmit policy, which is what decides whether a new reading is
