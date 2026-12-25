@@ -2,7 +2,7 @@
 
 <img src="images/habinari-rendering.png" alt="Rendering of the Habinari board" align="right" width="280">
 
-**Order number:** HBTP1 · **Application program:** number 21, version 5 ·
+**Order number:** HBTP1 · **Application program:** number 21, version 11 ·
 **Manufacturer ID:** 0x00FA (development placeholder — see THIRD-PARTY-NOTICES.md) · **Medium:** KNX TP1 · **Group objects:** 70 (No. 0–69)
 
 This manual describes the **KNX TP1 personality** of the board, which is the
