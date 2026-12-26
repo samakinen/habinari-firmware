@@ -66,6 +66,7 @@ typedef struct {
 
     uint8_t serial[6];              ///< base MAC: the identity on the box label
     int64_t serial_select_expiry_us; ///< 0 when no serial selection is armed
+    bool serial_select_ended;        ///< its registers are still to be cleared
 } mb_rtu_slave_t;
 
 typedef mb_rtu_slave_t *mb_rtu_slave_handle_t;

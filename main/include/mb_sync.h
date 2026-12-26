@@ -146,6 +146,23 @@ static inline void mb_sync_mark_applied(const mb_writable_image_t *current,
     applied->holding.config_commit = 0;
 }
 
+/// Clear the serial-select registers once a selection has ended. A master that
+/// selects the same device again writes the same serial, which is a change, and
+/// so noticed, only when the registers do not hold it any more. A serial
+/// written since the snapshot is left for the next cycle. Call with the stack
+/// locked.
+static inline void mb_sync_clear_selection(mb_holding_registers_t *h, mb_writable_image_t *applied)
+{
+    mb_holding_registers_t *a = &applied->holding;
+    if (h->serial_select_0 != a->serial_select_0 || h->serial_select_1 != a->serial_select_1
+        || h->serial_select_2 != a->serial_select_2) {
+        return;
+    }
+    h->serial_select_0 = a->serial_select_0 = 0;
+    h->serial_select_1 = a->serial_select_1 = 0;
+    h->serial_select_2 = a->serial_select_2 = 0;
+}
+
 /// Read the device's adopted values back into the writable registers, so a
 /// master sees what was actually adopted — a setpoint outside the installation's
 /// limits comes back clamped, and a change made over KNX shows up here too.

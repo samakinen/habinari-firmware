@@ -92,11 +92,10 @@ extern "C" {
 //         nobody at the device, which is the case that matters once a board is
 //         above a ceiling.
 //
-// "Silent" is implemented by listening on the broadcast address itself rather
+// "Silent" is implemented by receiving with the transmitter disconnected rather
 // than by shutting the stack down, and that distinction is the whole reason the
-// serial-select path works. A slave configured with address 0 matches only
-// frames addressed to 0, and the spec forbids answering those — so it hears
-// every broadcast and can never transmit. A device that had simply stopped its
+// serial-select path works: the device hears every broadcast, acts on nothing
+// else, and can never transmit (mb_rtu_slave.c). A device that had simply stopped its
 // UART would be unreachable by any means at all, including the one mechanism
 // meant to reach devices nobody can get to.
 //

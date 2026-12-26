@@ -41,6 +41,9 @@ Address 247 is reserved as the commissioning address and is never assignable.
 **Addresses are zero-based register offsets** as they appear on the wire. A
 master that uses 4xxxx-style entity numbers should add its usual offset.
 
+**Report Slave ID** (function 17) answers with the address, the run status and
+the name `Habinari Room HVAC Controller`.
+
 **Values are 16-bit scaled integers, not floats.** A float spans two registers
 and vendors disagree about the word order, so a float map cannot be read
 reliably without knowing which end wrote it. Every scaled quantity here is ×10
@@ -262,8 +265,9 @@ itself.
 
 Selection is detected as a *change* to these registers, because a memory-mapped
 register area has no write callback and rewriting the same value looks like
-nothing happening. To re-arm an expired selection, write zeros and then the
-serial again.
+nothing happening. The device clears them when a selection expires or is spent
+by a commit, so writing the same serial again selects it again. While a
+selection is armed, repeating it does not extend it.
 
 Every write goes through the same handling as the equivalent KNX telegram,
 including the ETS-configured limits. **Read back after writing:** a setpoint
@@ -294,9 +298,9 @@ The spec offers exactly two things worth building on, and both are used here:
 | 1–246 | no | its own address | only if serial-selected |
 | 1–246 | yes | its own address | yes |
 
-"Silent" means the slave is configured with address 0. It matches only frames
-addressed to 0, and the spec forbids answering those — so it **hears every
-broadcast and can never transmit**. That distinction is load-bearing: a device
+"Silent" means the slave receives with its RS-485 transmitter disconnected and
+acts on broadcast writes only, so it **hears every broadcast and can never
+transmit**. That distinction is load-bearing: a device
 that had simply stopped its UART would be unreachable by any means at all,
 including the one mechanism meant to reach devices nobody can get to.
 

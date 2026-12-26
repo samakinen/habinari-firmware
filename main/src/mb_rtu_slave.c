@@ -12,10 +12,12 @@
 #include "protocol_adapter.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_rom_gpio.h"
 #include "esp_timer.h"
 #include "mbcontroller.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "soc/gpio_sig_map.h"
 
 // Modbus RTU adapter. Everything protocol-specific — scaling, addressing, line
 // settings — is here; everything about what the device *is* comes from
@@ -35,7 +37,11 @@ static const char *TAG = "modbus_rtu_slave";
 // written setpoint feeling immediate, at negligible cost.
 #define MB_SERVICE_PERIOD_MS 200
 
-#define MB_DEVICE_NAME "Habinari Room HVAC Sensor/Controller"
+// Report Slave ID carries this after the address and the run status, and the
+// stack refuses an answer longer than its buffer.
+#define MB_DEVICE_NAME "Habinari Room HVAC Controller"
+_Static_assert(sizeof(MB_DEVICE_NAME) - 1 + 2 <= CONFIG_FMB_CONTROLLER_SLAVE_ID_MAX_SIZE,
+               "the device name does not fit Report Slave ID");
 
 // --- Line settings ---------------------------------------------------------
 
@@ -209,6 +215,14 @@ static const device_config_item_t mb_config_items[] = {
     },
 };
 
+/// The selection has expired or been spent. Its registers are cleared with the
+/// next refresh, so that writing the same serial again is seen as a new one.
+static void mb_end_serial_selection(mb_rtu_slave_t *slave)
+{
+    slave->serial_select_expiry_us = 0;
+    slave->serial_select_ended = true;
+}
+
 /// True while a serial-number selection is armed and unexpired.
 static bool mb_serial_selection_active(mb_rtu_slave_t *slave)
 {
@@ -216,11 +230,83 @@ static bool mb_serial_selection_active(mb_rtu_slave_t *slave)
         return false;
     }
     if (esp_timer_get_time() >= slave->serial_select_expiry_us) {
-        slave->serial_select_expiry_us = 0;
+        mb_end_serial_selection(slave);
         ESP_LOGI(TAG, "Serial selection expired");
         return false;
     }
     return true;
+}
+
+// --- An unassigned device: hears broadcasts, answers nothing ---------------
+//
+// esp-modbus does not start an RTU slave on address 0. An unassigned device
+// therefore runs on the commissioning address, and two things here keep it
+// what modbus_registers.h promises. Its transmitter is off the pins, so
+// whatever the stack answers never reaches the pair. And a write that was not
+// broadcast is refused, so one meant for the board whose button is pressed
+// does not change the silent ones next to it.
+
+/// The function codes that write, all below MB_WRITE_CODES_END.
+static const uint8_t mb_write_codes[] = {0x05, 0x06, 0x0F, 0x10, 0x16, 0x17};
+#define MB_WRITE_CODES_END 0x18
+
+static mb_fn_handler_fp mb_stack_write_handlers[MB_WRITE_CODES_END];
+static void *mb_silent_slave_handle;
+
+static mb_exception_t mb_broadcast_write_only(void *inst, uint8_t *frame, uint16_t *length)
+{
+    uint8_t request_address = MB_SLAVE_ADDR_COMMISSIONING;
+    const uint8_t code = frame[0];
+    if (mbc_slave_get_request_uid(mb_silent_slave_handle, &request_address) != ESP_OK
+        || request_address != MB_SLAVE_ADDR_UNASSIGNED || code >= MB_WRITE_CODES_END
+        || mb_stack_write_handlers[code] == NULL) {
+        return MB_EX_ILLEGAL_FUNCTION;
+    }
+    return mb_stack_write_handlers[code](inst, frame, length);
+}
+
+static esp_err_t mb_accept_broadcast_writes_only(void *handle)
+{
+    mb_silent_slave_handle = handle;
+    for (size_t i = 0; i < sizeof(mb_write_codes); i++) {
+        const uint8_t code = mb_write_codes[i];
+        mb_stack_write_handlers[code] = NULL;
+        // Not every code has a handler; one without is refused by the stack.
+        if (mbc_get_handler(handle, code, &mb_stack_write_handlers[code]) != ESP_OK
+            || mb_stack_write_handlers[code] == NULL) {
+            continue;
+        }
+        const esp_err_t err = mbc_set_handler(handle, code, mb_broadcast_write_only);
+        if (err != ESP_OK) {
+            return err;
+        }
+    }
+    return ESP_OK;
+}
+
+/// Connects the UART to the RS-485 transceiver, for a silent device the
+/// receiver only: the driver stays disabled and its input idle.
+static esp_err_t mb_connect_pins(bool silent)
+{
+    if (!silent) {
+        return uart_set_pin(MODBUS_RTU_UART_NUM, PIN_RS485_TX, PIN_RS485_RX, PIN_RS485_TEN,
+                            UART_PIN_NO_CHANGE);
+    }
+    static const struct {
+        gpio_num_t pin;
+        uint32_t level;
+    } idle[] = {{PIN_RS485_TEN, 0}, {PIN_RS485_TX, 1}};
+    for (size_t i = 0; i < sizeof(idle) / sizeof(idle[0]); i++) {
+        gpio_set_level(idle[i].pin, idle[i].level);
+        const esp_err_t err = gpio_set_direction(idle[i].pin, GPIO_MODE_OUTPUT);
+        if (err != ESP_OK) {
+            return err;
+        }
+        // The pin may still carry the UART's signal from an earlier start.
+        esp_rom_gpio_connect_out_signal(idle[i].pin, SIG_GPIO_OUT_IDX, false, false);
+    }
+    return uart_set_pin(MODBUS_RTU_UART_NUM, UART_PIN_NO_CHANGE, PIN_RS485_RX, UART_PIN_NO_CHANGE,
+                        UART_PIN_NO_CHANGE);
 }
 
 // --- Stack lifecycle -------------------------------------------------------
@@ -248,12 +334,14 @@ static esp_err_t mb_register_area(mb_rtu_slave_t *slave,
 
 static esp_err_t mb_stack_start(mb_rtu_slave_t *slave)
 {
+    const bool silent = slave->listen_address == MB_SLAVE_ADDR_UNASSIGNED;
+    const uint8_t stack_address = silent ? MB_SLAVE_ADDR_COMMISSIONING : slave->listen_address;
     mb_communication_info_t comm_config = {
         .ser_opts.port = MODBUS_RTU_UART_NUM,
         .ser_opts.mode = MB_RTU,
         .ser_opts.baudrate = mb_baud_from_code(slave->baud_code),
         .ser_opts.parity = MB_PARITY_NONE,
-        .ser_opts.uid = slave->listen_address,
+        .ser_opts.uid = stack_address,
         .ser_opts.data_bits = UART_DATA_8_BITS,
         .ser_opts.stop_bits = UART_STOP_BITS_1,
     };
@@ -281,14 +369,19 @@ static esp_err_t mb_stack_start(mb_rtu_slave_t *slave)
         err = mb_register_area(slave, MB_PARAM_COIL, 0, slave->coil_bits,
                                sizeof(slave->coil_bits), MB_ACCESS_RW);
     }
+    if (err == ESP_OK && silent) {
+        err = mb_accept_broadcast_writes_only(slave->mbc_slave_handle);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to limit the slave to broadcasts: %s", esp_err_to_name(err));
+        }
+    }
     if (err != ESP_OK) {
         mbc_slave_delete(slave->mbc_slave_handle);
         slave->mbc_slave_handle = NULL;
         return err;
     }
 
-    err = uart_set_pin(MODBUS_RTU_UART_NUM, PIN_RS485_TX, PIN_RS485_RX, PIN_RS485_TEN,
-                       UART_PIN_NO_CHANGE);
+    err = mb_connect_pins(silent);
     if (err == ESP_OK) {
         err = uart_set_mode(MODBUS_RTU_UART_NUM, UART_MODE_RS485_HALF_DUPLEX);
     }
@@ -303,18 +396,17 @@ static esp_err_t mb_stack_start(mb_rtu_slave_t *slave)
     }
 
     const esp_err_t id_err =
-        mbc_set_slave_id(slave->mbc_slave_handle, slave->listen_address, true,
+        mbc_set_slave_id(slave->mbc_slave_handle, stack_address, true,
                          (uint8_t *)MB_DEVICE_NAME, strlen(MB_DEVICE_NAME));
     if (id_err != ESP_OK) {
         ESP_LOGW(TAG, "Report Slave ID unavailable: %s", esp_err_to_name(id_err));
     }
 
-    if (slave->listen_address == MB_SLAVE_ADDR_UNASSIGNED) {
-        // Not an error and not idle: the stack is running and receiving. It just
-        // cannot answer, because the only address it matches is the broadcast
-        // address and the spec forbids replying to that. This is how a shelf of
-        // unaddressed boards shares one pair in silence and still hears the
-        // broadcast that names one of them.
+    if (silent) {
+        // Not an error and not idle: the stack is running and receiving, with
+        // its transmitter disconnected. This is how a shelf of unaddressed
+        // boards shares one pair in silence and still hears the broadcast that
+        // names one of them.
         ESP_LOGI(TAG,
                  "Modbus RTU slave listening for broadcasts only at %" PRIu32
                  " baud (no address assigned)",
@@ -498,11 +590,10 @@ static bool mb_apply_writes(mb_rtu_slave_t *slave, bool programming_mode)
         current.holding.serial_select_1,
         current.holding.serial_select_2,
     };
-    //
     // Detected as a change rather than as a write, because a memory-mapped
     // register area has no write callback and rewriting the same value looks
-    // like nothing happening. The consequence is worth knowing: to re-arm an
-    // expired selection, write zeros and then the serial again.
+    // like nothing happening. The registers are therefore cleared when a
+    // selection ends (mb_end_serial_selection()).
     if (memcmp(selection, &slave->applied.holding.serial_select_0, sizeof(selection)) != 0) {
         if (mb_serial_selected(selection, slave->serial)) {
             slave->serial_select_expiry_us =
@@ -554,7 +645,7 @@ static bool mb_apply_writes(mb_rtu_slave_t *slave, bool programming_mode)
                 reconfigure = true;
                 // The selection is spent: a commissioning script that crashes
                 // after this must not leave the device writable.
-                slave->serial_select_expiry_us = 0;
+                mb_end_serial_selection(slave);
                 if (slave->slave_address == MB_SLAVE_ADDR_UNASSIGNED) {
                     ESP_LOGW(TAG, "Modbus address cleared; this device is silent again");
                 } else {
@@ -595,6 +686,10 @@ static void mb_service_task(void *param)
             mb_fill_control(slave, &state);
             mb_sync_refresh(&slave->holding_regs, slave->coil_bits, &slave->applied, &state,
                             slave->slave_address, slave->baud_code);
+            if (slave->serial_select_ended) {
+                mb_sync_clear_selection(&slave->holding_regs, &slave->applied);
+                slave->serial_select_ended = false;
+            }
             mbc_slave_unlock(slave->mbc_slave_handle);
         }
 

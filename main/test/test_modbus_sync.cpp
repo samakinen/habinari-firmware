@@ -178,6 +178,36 @@ void test_a_refused_write_is_replaced_by_the_devices_value(void)
     TEST_ASSERT_EQUAL_UINT(1, rig.issued.size());
 }
 
+void test_the_same_serial_can_select_again_after_a_selection_ended(void)
+{
+    Rig rig;
+    rig.live.serial_select_0 = 0x84F7;
+    rig.live.serial_select_1 = 0x03A1;
+    rig.live.serial_select_2 = 0xB2C3;
+    rig.cycle();
+    TEST_ASSERT_EQUAL_UINT16(0x84F7, rig.live.serial_select_0);  // held while armed
+
+    rig.takeAndApply();
+    mb_sync_clear_selection(&rig.live, &rig.applied);
+    TEST_ASSERT_EQUAL_UINT16(0, rig.live.serial_select_0);
+    TEST_ASSERT_EQUAL_UINT16(0, rig.live.serial_select_1);
+    TEST_ASSERT_EQUAL_UINT16(0, rig.live.serial_select_2);
+
+    // The same serial once more differs from what is recorded.
+    rig.live.serial_select_0 = 0x84F7;
+    TEST_ASSERT_NOT_EQUAL(rig.applied.holding.serial_select_0, rig.live.serial_select_0);
+}
+
+void test_a_serial_written_as_the_selection_ends_is_not_cleared(void)
+{
+    Rig rig;
+    rig.takeAndApply();
+    rig.live.serial_select_2 = 0xB2C3;  // master writes it in the window
+    mb_sync_clear_selection(&rig.live, &rig.applied);
+    TEST_ASSERT_EQUAL_UINT16(0xB2C3, rig.live.serial_select_2);
+    TEST_ASSERT_EQUAL_UINT16(0, rig.applied.holding.serial_select_2);
+}
+
 extern "C" void setUp() {}
 extern "C" void tearDown() {}
 
@@ -191,6 +221,8 @@ int main()
     RUN_TEST(test_a_commit_written_again_in_the_window_is_not_lost);
     RUN_TEST(test_the_devices_own_read_back_is_not_echoed_as_a_command);
     RUN_TEST(test_a_refused_write_is_replaced_by_the_devices_value);
+    RUN_TEST(test_the_same_serial_can_select_again_after_a_selection_ended);
+    RUN_TEST(test_a_serial_written_as_the_selection_ends_is_not_cleared);
 
     return UNITY_END();
 }
