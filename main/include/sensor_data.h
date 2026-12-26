@@ -62,7 +62,10 @@ typedef struct {
 } sensor_trend_t;
 
 typedef struct {
-    sensor_trend_t temperature;  ///< K/min
+    sensor_trend_t temperature;  ///< K/min over the last 100 s: for the fire and window detectors
+    /// K/min over the last 30 min, from one-minute averages: what KNX and
+    /// Modbus publish as the room's trend. Valid once 10 min are covered.
+    sensor_trend_t room_temperature;
     sensor_trend_t humidity;     ///< %RH/min
     sensor_trend_t co2;          ///< ppm/min
     sensor_trend_t air_quality;  ///< IAQ index/min

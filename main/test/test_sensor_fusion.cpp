@@ -411,6 +411,31 @@ float rampRateAfterUptime(double days)
 
 } // namespace
 
+void test_room_trend_is_steady_under_sensor_noise(void)
+{
+    // A room at 0.6 K/h, read every 5 s with +-0.03 K of noise (a fixed
+    // pseudo-random sequence). The published trend must stay within half its
+    // sending threshold (0.5 K/h) of the truth, or it sends noise.
+    RoomTrend room;
+    uint32_t random = 1;
+    float worst = 0.0f;
+    for (int i = 0; i < 2 * 720; ++i) {  // two hours
+        random = random * 1103515245u + 12345u;
+        const float noise = (static_cast<float>((random >> 16) & 0x7FFFu) / 32767.0f - 0.5f) * 0.06f;
+        room.update(5.0f, 21.0f + 0.6f * static_cast<float>(i) * 5.0f / 3600.0f + noise, true);
+        if (i * 5 < 600) {
+            TEST_ASSERT_FALSE(room.ready());
+        } else if (i * 5 >= 1800) {
+            TEST_ASSERT_TRUE(room.ready());
+            worst = std::max(worst, std::fabs(room.ratePerMinute() * 60.0f - 0.6f));
+        }
+    }
+    TEST_ASSERT_TRUE(worst < 0.25f);
+
+    room.update(5.0f, 0.0f, false);  // the sensor is gone: so is the trend
+    TEST_ASSERT_FALSE(room.ready());
+}
+
 void test_trend_holds_its_accuracy_after_30_days_of_uptime(void)
 {
     // The clock used to be a float of seconds since the last invalid reading,
@@ -737,6 +762,7 @@ int main(void)
     RUN_TEST(test_trend_measures_a_linear_rise);
     RUN_TEST(test_trend_is_quiet_on_a_flat_signal);
     RUN_TEST(test_trend_resets_when_the_source_goes_invalid);
+    RUN_TEST(test_room_trend_is_steady_under_sensor_noise);
     RUN_TEST(test_trend_holds_its_accuracy_after_30_days_of_uptime);
     RUN_TEST(test_trend_survives_the_millisecond_counter_wrapping);
 

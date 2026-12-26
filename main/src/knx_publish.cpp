@@ -111,6 +111,11 @@ void forEachTransmitPolicy(const Settings &settings, Use &&use)
 
     // Analogue measurements and derived values: a per-measurand COV delta, since
     // 0.2 is a sensible step in K and a meaningless one in ppm.
+    // The trend is a rate in K/h, so the room temperature's step in K says
+    // nothing about it. Half a kelvin per hour is a change worth a telegram;
+    // the heartbeat sends the value as well.
+    static constexpr float kTrendCovKPerHour = 0.5f;
+
     struct CovPort {
         HabinariPort port;
         float threshold;
@@ -136,9 +141,7 @@ void forEachTransmitPolicy(const Settings &settings, Use &&use)
         {HabinariPort::SetpointCoolingStatus, settings.roomTemperatureCovK},
         {HabinariPort::SetpointShiftStatus, settings.roomTemperatureCovK},
         {HabinariPort::Co2Setpoint, settings.co2CovPpm},
-        // The trend is published in K/h, so its COV threshold is the room
-        // temperature COV per hour rather than per degree.
-        {HabinariPort::TemperatureTrend, settings.roomTemperatureCovK},
+        {HabinariPort::TemperatureTrend, kTrendCovKPerHour},
     };
     for (const auto &entry : covPorts) {
         use(entry.port, covPolicy(entry.threshold));

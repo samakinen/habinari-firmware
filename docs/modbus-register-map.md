@@ -116,7 +116,7 @@ Sensor mask bits: `0` HDC3020, `1` BME688, `2` SCD4x, `3` SHT4x probe.
 | 23 | Probe humidity | i16 | 0.1 %RH | |
 | 24 | Probe absolute humidity | u16 | 0.1 g/m³ | comparable with register 21 |
 | 25 | Dew point margin | i16 | 0.1 K | surface temperature − dew point |
-| 26 | Temperature trend | i16 | 0.1 K/h | least-squares slope over the trend window |
+| 26 | Temperature trend | i16 | 0.1 K/h | slope of the room temperature over the last 30 minutes; not available until 10 minutes are measured |
 | 27 | CO₂ baseline | u16 | ppm | tracked fresh-air level the excess is measured against |
 | 28 | Estimated occupants | u16 | — | from the CO₂ excess; indication only |
 | 29 | *reserved* | | | |

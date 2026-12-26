@@ -139,7 +139,7 @@ inline constexpr uint16_t kApplicationNumber = 21;
 // parameters, group objects, the download procedure. ETS refuses to replace a
 // program of the same number and version whose content hash has moved, so a
 // regenerated knxprod that keeps the old version will not import.
-inline constexpr uint16_t kApplicationVersion = 11;
+inline constexpr uint16_t kApplicationVersion = 12;
 
 // ---------------------------------------------------------------------------
 // Parameter defaults
@@ -251,7 +251,7 @@ enum class HabinariPort : uint16_t {
     // building functions needs to know they can be wrong.
     FireAlarm = 63,               // DPT 1.005 — confirmed rapid rise / over-temp
     FirePreAlarm = 64,            // DPT 1.005 — condition present, unconfirmed
-    TemperatureTrend = 65,        // DPT 9.002, K/h
+    TemperatureTrend = 65,        // DPT 9.003, K/h
     OccupancyDetected = 66,       // DPT 1.018 — inferred from the CO2 signal
     EstimatedOccupants = 67,      // DPT 5.010 — indication only
     WindowOpenDetected = 68,      // DPT 1.019 — inferred from a ventilating fall
@@ -1453,7 +1453,7 @@ inline constexpr auto kHabinariProduct =
             endpoint::StatePort<HabinariPort::TemperatureTrend,
                                 "temperature_trend",
                                 "Room Temperature Trend (K/h)",
-                                application::dpt::TemperatureDelta,
+                                application::dpt::ValueTempa,
                                 false>,
             endpoint::semantics::OccupancyState<HabinariPort::OccupancyDetected,
                                                 "occupancy_detected",

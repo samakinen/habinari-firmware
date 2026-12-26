@@ -53,6 +53,7 @@ private:
         FilteredChannel probeHumidity;
 
         TemperatureTrend temperatureTrend;
+        RoomTrend roomTrend;
         SlowTrend humidityTrend;
         SlowTrend co2Trend;
         SlowTrend iaqTrend;

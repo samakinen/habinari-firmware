@@ -476,6 +476,61 @@ private:
     uint32_t elapsedMs_{0};
 };
 
+/**
+ * The rate of change a person or a heating system is interested in.
+ *
+ * Over the 100 s the detectors look at, a few hundredths of a kelvin of sensor
+ * noise is worth a K/h or so: good enough to see a fire, useless as a room's
+ * trend, and a value that changes with every sample. This one averages the
+ * samples of each minute and regresses over half an hour of those averages.
+ */
+class RoomTrend {
+public:
+    static constexpr float kAverageSeconds = 60.0f;
+    /// 31 averages are 30 intervals of a minute.
+    static constexpr size_t kAverages = 31;
+    /// Below this the slope still swings with the noise of single averages.
+    static constexpr float kMinimumSpanSeconds = 600.0f;
+
+    void update(float dtSeconds, float value, bool valid)
+    {
+        if (!valid) {
+            reset();
+            return;
+        }
+        sum_ += value;
+        ++samples_;
+        elapsedSeconds_ += dtSeconds > 0.0f ? dtSeconds : 0.0f;
+        if (elapsedSeconds_ < kAverageSeconds) {
+            return;
+        }
+        trend_.update(elapsedSeconds_, sum_ / static_cast<float>(samples_), true);
+        startAverage();
+    }
+
+    bool ready() const { return trend_.ready() && trend_.spanSeconds() >= kMinimumSpanSeconds; }
+    float ratePerMinute() const { return trend_.ratePerMinute(); }
+
+    void reset()
+    {
+        trend_.reset();
+        startAverage();
+    }
+
+private:
+    void startAverage()
+    {
+        sum_ = 0.0f;
+        samples_ = 0;
+        elapsedSeconds_ = 0.0f;
+    }
+
+    TrendMonitor<kAverages> trend_;
+    float sum_{0.0f};
+    uint32_t samples_{0};
+    float elapsedSeconds_{0.0f};
+};
+
 // ---------------------------------------------------------------------------
 // Fire / rapid temperature rise
 // ---------------------------------------------------------------------------

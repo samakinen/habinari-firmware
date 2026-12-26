@@ -314,6 +314,11 @@ void test_trends_become_valid_once_the_window_fills()
     out = run(*pipeline, &bus, nullptr, 40);
     TEST_ASSERT_TRUE(out.trends.temperature.valid);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, out.trends.temperature.per_minute);
+    // The published trend needs ten minutes: 200 s are not enough, 15 min are.
+    TEST_ASSERT_FALSE(out.trends.room_temperature.valid);
+    out = run(*pipeline, &bus, nullptr, 180);
+    TEST_ASSERT_TRUE(out.trends.room_temperature.valid);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, out.trends.room_temperature.per_minute);
 }
 
 extern "C" void setUp() {}

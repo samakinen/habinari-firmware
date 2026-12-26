@@ -303,6 +303,7 @@ void Pipeline::update(const sensor_bus_results_t *bus,
     // Fed from the filtered values: a rate computed on raw readings is mostly
     // a measure of the sensor's own noise.
     state_.temperatureTrend.update(dt_seconds, out->temperature.value, out->temperature.valid);
+    state_.roomTrend.update(dt_seconds, out->temperature.value, out->temperature.valid);
     state_.humidityTrend.update(dt_seconds, out->humidity.value, out->humidity.valid);
     state_.co2Trend.update(dt_seconds, out->co2.value, out->co2.valid);
     state_.iaqTrend.update(dt_seconds, out->iaq.value, out->iaq.valid);
@@ -310,6 +311,8 @@ void Pipeline::update(const sensor_bus_results_t *bus,
     out->trends.temperature = exportTrend(state_.temperatureTrend.ratePerMinute(),
                                           state_.temperatureTrend.ready(),
                                           out->temperature.valid);
+    out->trends.room_temperature = exportTrend(state_.roomTrend.ratePerMinute(),
+                                               state_.roomTrend.ready(), out->temperature.valid);
     out->trends.humidity = exportTrend(state_.humidityTrend.ratePerMinute(),
                                        state_.humidityTrend.ready(), out->humidity.valid);
     out->trends.co2 =

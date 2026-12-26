@@ -470,8 +470,8 @@ static void mb_fill_measurements(mb_rtu_slave_t *slave, const sensor_data_t *d)
     r->probe_humidity =
         mb_encode_signed(d->probe_humidity.value, d->probe_humidity.valid, MB_SCALE_HUMIDITY);
 
-    r->temperature_trend = mb_encode_signed(d->trends.temperature.per_minute * 60.0f,
-                                            d->trends.temperature.valid, MB_SCALE_TREND);
+    r->temperature_trend = mb_encode_signed(d->trends.room_temperature.per_minute * 60.0f,
+                                            d->trends.room_temperature.valid, MB_SCALE_TREND);
     r->co2_baseline = mb_encode_unsigned(d->events.co2_baseline_ppm,
                                          d->events.co2_baseline_ppm > 0.0f, 1);
     r->estimated_occupants = d->events.estimated_occupants;

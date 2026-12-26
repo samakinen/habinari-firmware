@@ -530,8 +530,8 @@ PortState healthyState()
     d.voc_equivalent = reading(0.9f, true);
     d.probe_temperature = reading(24.1f, true);
     d.probe_humidity = reading(61.0f, true);
-    d.trends.temperature.valid = true;
-    d.trends.temperature.per_minute = 0.02f;
+    d.trends.room_temperature.valid = true;
+    d.trends.room_temperature.per_minute = 0.02f;
     d.events.fire_alarm = false;
     d.events.fire_pre_alarm = true;
     d.events.occupancy_detected = true;
@@ -580,7 +580,7 @@ PortState failedSensorState()
     d.voc_equivalent.valid = false;
     d.probe_temperature.valid = false;
     d.probe_humidity.valid = false;
-    d.trends.temperature.valid = false;
+    d.trends.room_temperature.valid = false;
     return s;
 }
 

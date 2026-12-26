@@ -324,8 +324,8 @@ OptionalPortValue<Port> PortValues::get() const
     } else if constexpr (Port == FirePreAlarm) {
         return always<Port>(sensors.events.fire_pre_alarm);
     } else if constexpr (Port == TemperatureTrend) {
-        return when<Port>(sensors.trends.temperature.valid,
-                          sensors.trends.temperature.per_minute * 60.0f);
+        return when<Port>(sensors.trends.room_temperature.valid,
+                          sensors.trends.room_temperature.per_minute * 60.0f);
     } else if constexpr (Port == OccupancyDetected) {
         return always<Port>(sensors.events.occupancy_detected);
     } else if constexpr (Port == EstimatedOccupants) {
