@@ -668,6 +668,19 @@ void test_reads_use_the_corrected_readings()
     TEST_ASSERT_EQUAL_FLOAT(1.2f, readResponse<HabinariPort::TemperatureTrend>(values));
 }
 
+void test_percentages_are_scaled_for_dpt_5_001()
+{
+    // 255 is 100 % on the bus. Sending 100 made a fully open valve show 39 %.
+    PortState state = healthyState();
+    state.out.heatingControlPercent = 100;
+    state.out.coolingControlPercent = 0;
+    state.out.ventilationDemandPercent = 50;
+    const PortValues values(state);
+    TEST_ASSERT_EQUAL_UINT8(255, readResponse<HabinariPort::HeatingControlValue>(values));
+    TEST_ASSERT_EQUAL_UINT8(0, readResponse<HabinariPort::CoolingControlValue>(values));
+    TEST_ASSERT_EQUAL_UINT8(128, readResponse<HabinariPort::VentilationDemand>(values));
+}
+
 void test_the_invalid_data_marker_encodes_as_7fff()
 {
     // What a float read with no reading puts on the bus, through the stack's
@@ -705,6 +718,7 @@ int main()
     RUN_TEST(test_reads_answer_what_publication_sends);
     RUN_TEST(test_reads_with_failed_sensors_answer_invalid_data);
     RUN_TEST(test_reads_use_the_corrected_readings);
+    RUN_TEST(test_percentages_are_scaled_for_dpt_5_001);
     RUN_TEST(test_the_invalid_data_marker_encodes_as_7fff);
     return UNITY_END();
 }

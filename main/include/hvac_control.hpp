@@ -456,8 +456,8 @@ struct ThermostatInputs {
 };
 
 struct ThermostatOutputs {
-    uint8_t heatingControlPercent{0};  // DPT 5.001, 0..100
-    uint8_t coolingControlPercent{0};  // DPT 5.001, 0..100
+    uint8_t heatingControlPercent{0};  // 0..100; scaled for DPT 5.001 when published
+    uint8_t coolingControlPercent{0};  // 0..100; scaled for DPT 5.001 when published
     bool heatingRequest{false};
     bool coolingRequest{false};
     bool floorLimitActive{false};

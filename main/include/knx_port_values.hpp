@@ -269,9 +269,9 @@ OptionalPortValue<Port> PortValues::get() const
     }
     // --- Controller outputs ---
     else if constexpr (Port == HeatingControlValue) {
-        return always<Port>(out.heatingControlPercent);
+        return always<Port>(knx::application::percentToScaling(out.heatingControlPercent));
     } else if constexpr (Port == CoolingControlValue) {
-        return always<Port>(out.coolingControlPercent);
+        return always<Port>(knx::application::percentToScaling(out.coolingControlPercent));
     } else if constexpr (Port == HeatingRequest) {
         return always<Port>(out.heatingRequest);
     } else if constexpr (Port == CoolingRequest) {
@@ -289,7 +289,7 @@ OptionalPortValue<Port> PortValues::get() const
     else if constexpr (Port == Co2Setpoint) {
         return always<Port>(settings.ventilationSetpointPpm);
     } else if constexpr (Port == VentilationDemand) {
-        return always<Port>(out.ventilationDemandPercent);
+        return always<Port>(knx::application::percentToScaling(out.ventilationDemandPercent));
     } else if constexpr (Port == VentilationStage) {
         return always<Port>(static_cast<uint8_t>(out.ventilationLevel));
     } else if constexpr (Port == VentilationMode) {
