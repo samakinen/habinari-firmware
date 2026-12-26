@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
+#include "esp_rom_sys.h"
 
 static const char *TAG = "ext_probe";
 
@@ -16,6 +17,30 @@ static const char *TAG = "ext_probe";
 // Address order matters: the probe is auto-detected, and the highest address is
 // tried first because that is what the current probe hardware straps.
 static const uint8_t kProbeAddresses[] = {SHT4X_I2C_ADDR_2, SHT4X_I2C_ADDR_1, SHT4X_I2C_ADDR_0};
+
+// Whether something is on the bus at all: a probe brings the pull-ups with it,
+// so with one connected both lines idle high. Without one, addressing the bus
+// only makes the I2C driver wait for it and log errors, every retry.
+//
+// A probe that was interrupted while sending (this device restarted, the probe
+// stayed powered) can hold SDA low. Up to nine clocks let it finish.
+static bool ext_probe_bus_idle(void)
+{
+    if (gpio_get_level(PIN_PROBE_SCL) == 1 && gpio_get_level(PIN_PROBE_SDA) == 0)
+    {
+        gpio_set_level(PIN_PROBE_SCL, 1);
+        gpio_set_direction(PIN_PROBE_SCL, GPIO_MODE_INPUT_OUTPUT_OD);
+        for (int i = 0; i < 9 && gpio_get_level(PIN_PROBE_SDA) == 0; i++)
+        {
+            gpio_set_level(PIN_PROBE_SCL, 0);
+            esp_rom_delay_us(10);
+            gpio_set_level(PIN_PROBE_SCL, 1);
+            esp_rom_delay_us(10);
+        }
+        gpio_set_direction(PIN_PROBE_SCL, GPIO_MODE_INPUT);
+    }
+    return gpio_get_level(PIN_PROBE_SCL) == 1 && gpio_get_level(PIN_PROBE_SDA) == 1;
+}
 
 static ext_probe_status_t ext_probe_reg_disable()
 {
@@ -103,6 +128,13 @@ esp_err_t ext_probe_init(ext_probe_handle_t probe_handle)
     {
         probe_handle->status = status;
         return ESP_FAIL;
+    }
+    if (!ext_probe_bus_idle())
+    {
+        ESP_LOGD(TAG, "No probe connected");
+        probe_handle->status = EXT_PROBE_NOT_CONNECTED;
+        ext_probe_reg_disable();
+        return ESP_OK;
     }
     // Initialize the I2C bus
     ret = i2c_bus_init(&probe_handle->bus_handle, PIN_PROBE_SDA, PIN_PROBE_SCL, false);
