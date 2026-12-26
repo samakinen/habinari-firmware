@@ -176,16 +176,16 @@ Then in ETS: **Catalog → Import…** and select the resulting `.knxprod`.
 
 ### 3.2 Data Secure
 
-**The shipped firmware runs with KNX Data Secure enabled.** Security Mode is on
-from the first boot, which means all management (configuration) access must be
-secured. In practice:
+**The device supports KNX Data Secure, and ETS decides whether it is used.**
+Security Mode is off from the factory, so a project without security needs no
+certificate. ETS turns it on with a secure download, and from then on all
+management (configuration) access must be secured. In practice:
 
-* In ETS, the device must be added to the project **with its device
-  certificate**. Without it, ETS cannot write the individual address, the
-  parameters or the group addresses — and because unauthorised management writes
-  are silently discarded (as the KNX specification requires), the symptom in ETS
-  is a **timeout**, not an explicit "access denied".
-* The device certificate is printed on the USB console at every boot, e.g.
+* For secure commissioning, add the device to the project **with its device
+  certificate**. Without it, ETS cannot use a secured device: it refuses the
+  individual address, the parameters and the group addresses.
+* The device certificate is printed on the USB console at every boot for as long
+  as ETS can use it, e.g.
 
   ```
   KNX Data Secure device certificate (enter in ETS): XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX-XXXXXX
@@ -943,7 +943,7 @@ does not implement).
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| ETS download times out on a factory-fresh device | The device certificate has not been added to the project; Data Secure is active, so unauthorised management writes are silently ignored | Add the device certificate (console output at boot), then download again |
+| ETS cannot download to a device that worked before | Another project secured it, so Security Mode is on with a tool key this project does not have | Use the project that commissioned it, or factory-reset it (section 10) and add its device certificate (console output at boot) |
 | Heating never runs, control value stays 0 | A floor probe that *was* reporting has failed, while *Maximum floor temperature* is non-zero and the sensor-failure behaviour is "Switch outputs off" — the limit is held engaged for safety | Repair or unplug the probe. A device that has never seen a probe no longer does this (see [Appendix B](#appendix-b--pitfalls-worth-knowing-before-you-start)); object 15 reads 1 while the limit is engaged |
 | Cooling objects never move | Cooling sequence is "Not used" (the default) | Enable the cooling sequence |
 | Setpoint reverts after a power cut | Runtime setpoints are re-seeded from the ETS parameters at boot | Have the visualisation/scheduler re-send, or set the parameter to the desired value |
@@ -970,7 +970,8 @@ re-download from ETS afterwards.
 ## 11. Commissioning checklist
 
 1. Import the `.knxprod` that matches the firmware on the device.
-2. Add the device to the project **with its device certificate** (Data Secure).
+2. Add the device to the project, **with its device certificate** if it is to
+   use Data Secure.
 3. Set the individual address; download the application.
 4. Read the console (or the unlinked-object log) and confirm every object you
    intended to link is linked.
@@ -1044,8 +1045,8 @@ re-download from ETS afterwards.
    temperature/humidity, flow temperature and changeover stay unknown until the
    sending device transmits. Configure those devices to send cyclically or on
    restart.
-6. **Data Secure is on.** Commission with the device certificate; an unsecured
-   management attempt looks like a timeout, not a refusal.
+6. **Once secured, a device stays secured.** After a secure download only the
+   project that did it can configure the device, until a factory reset.
 7. **Object 5 is an index, not a concentration**, and object 6 is an *estimate*.
    Where true CO₂ matters, use object 2.
 8. **Air quality accuracy 0 means "not calibrated yet."** BSEC needs days of

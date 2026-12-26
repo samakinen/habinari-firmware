@@ -47,9 +47,9 @@ namespace {
 // The device's FDSK / initial tool key is derived from a 256-bit root secret
 // held in a read-protected eFuse key block (see device_secret.hpp), so it
 // survives a factory reset and the same firmware image still gives every board
-// a different key. It is logged every boot, together with the serial number
-// and the ETS device certificate, so an installer can capture it locally for
-// secure commissioning.
+// a different key. The ETS device certificate, which carries it, is logged at
+// boot for as long as ETS can use it, so an installer can capture it locally
+// for secure commissioning. The key itself is never logged.
 //
 // Until that eFuse block is provisioned — which is deliberately off by default
 // while the dry run is being checked on hardware — the device falls back to
@@ -199,10 +199,8 @@ void reportDataSecure(HabinariApp &app, const KnxSerialNumber &serial,
         return;
     }
 
-    // Log the key in hex so an installer can capture it locally and enter
-    // it, together with the serial number, into ETS for secure
-    // commissioning, while it is the key in force. What decides is whether
-    // the key in force IS the factory key, not whether some key is set.
+    // What decides is whether the key in force IS the factory key, not
+    // whether some key is set.
     (void)serial;  // the certificate takes the serial number ETS reads
     const auto status = app.deviceCertificateStatus(factoryKey.key);
 
@@ -213,22 +211,18 @@ void reportDataSecure(HabinariApp &app, const KnxSerialNumber &serial,
                  "again after a factory reset.",
                  app.isSecurityEnabled() ? "ON" : "off");
     } else {
-        char keyHex[3 * 16] = {};
-        toHex(std::span<const uint8_t>(factoryKey.key.data(), factoryKey.key.size()), ' ', keyHex,
-              sizeof(keyHex));
-        KNX_LOGW(TAG,
+        KNX_LOGI(TAG,
                  "KNX Data Secure available (mode %s, set by ETS). "
-                 "Tool key (%s): %s",
+                 "Factory tool key in force (%s)",
                  app.isSecurityEnabled() ? "ON" : "off",
                  factoryKey.source == ToolKeySource::EfuseDerived
                      ? "derived from the eFuse root secret"
-                     : (factoryKey.created ? "NVS, generated" : "NVS, stored"),
-                 keyHex);
+                     : (factoryKey.created ? "NVS, generated" : "NVS, stored"));
     }
 
     if (factoryKey.source == ToolKeySource::NvsFallback) {
         KNX_LOGW(TAG,
-                 "This device has no eFuse root secret yet, so the key above lives "
+                 "This device has no eFuse root secret yet, so its factory key lives "
                  "in NVS and a factory reset will replace it — the certificate "
                  "below is only valid until then.");
     }
@@ -255,7 +249,7 @@ void reportDataSecure(HabinariApp &app, const KnxSerialNumber &serial,
             const auto deviceSerial = app.deviceObject().getSerialNumber();
             const auto certificate = knx::security::formatDeviceCertificate(
                 std::span<const uint8_t, 6>(deviceSerial.data(), 6), factoryKey.key);
-            KNX_LOGW(TAG, "KNX Data Secure device certificate (enter in ETS): %s", certificate.data());
+            KNX_LOGI(TAG, "KNX Data Secure device certificate (enter in ETS): %s", certificate.data());
             break;
         }
     }
