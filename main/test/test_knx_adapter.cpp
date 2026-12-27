@@ -289,7 +289,7 @@ void test_each_command_port_names_its_command()
     assertApply(groupCommand<HabinariPort::VentilationMode>(uint8_t{2}), CONTROL_CMD_VENTILATION_MODE,
                 2.0f);
     assertApply(groupCommand<HabinariPort::HvacMode>(
-                    static_cast<knx::application::Dpt20Mode>(hvac::OperatingPreset::Standby)),
+                    static_cast<knx::application::value::HVACMode>(hvac::OperatingPreset::Standby)),
                 CONTROL_CMD_HVAC_MODE, static_cast<float>(hvac::OperatingPreset::Standby));
 }
 
@@ -298,7 +298,7 @@ void test_hvac_mode_passes_the_raw_byte_to_the_gate()
     // An undefined DPT 20.102 code point is not cast in here: it reaches
     // control_state_write() as it came, and the gate refuses it.
     const GroupCommand command =
-        groupCommand<HabinariPort::HvacMode>(static_cast<knx::application::Dpt20Mode>(0x55));
+        groupCommand<HabinariPort::HvacMode>(static_cast<knx::application::value::HVACMode>(0x55));
     assertApply(command, CONTROL_CMD_HVAC_MODE, 85.0f);
     TEST_ASSERT_EQUAL_INT(ESP_ERR_INVALID_ARG, control::validateCommand(command.command, command.value));
 }
@@ -306,7 +306,7 @@ void test_hvac_mode_passes_the_raw_byte_to_the_gate()
 void test_controller_mode_maps_dpt_20_105_to_the_compact_enum()
 {
     const auto mode = [](uint8_t bus) {
-        const GroupCommand command = groupCommand<HabinariPort::ContrMode>(bus);
+        const GroupCommand command = groupCommand<HabinariPort::ContrMode>(static_cast<knx::application::value::HVACContrMode>(bus));
         TEST_ASSERT_TRUE(command.kind == GroupCommand::Kind::Apply);
         TEST_ASSERT_EQUAL_INT(CONTROL_CMD_CONTROLLER_MODE, command.command);
         return static_cast<hvac::ControllerMode>(static_cast<uint8_t>(command.value));
@@ -676,9 +676,9 @@ void test_percentages_are_scaled_for_dpt_5_001()
     state.out.coolingControlPercent = 0;
     state.out.ventilationDemandPercent = 50;
     const PortValues values(state);
-    TEST_ASSERT_EQUAL_UINT8(255, readResponse<HabinariPort::HeatingControlValue>(values));
-    TEST_ASSERT_EQUAL_UINT8(0, readResponse<HabinariPort::CoolingControlValue>(values));
-    TEST_ASSERT_EQUAL_UINT8(128, readResponse<HabinariPort::VentilationDemand>(values));
+    TEST_ASSERT_EQUAL_UINT8(255, readResponse<HabinariPort::HeatingControlValue>(values).raw());
+    TEST_ASSERT_EQUAL_UINT8(0, readResponse<HabinariPort::CoolingControlValue>(values).raw());
+    TEST_ASSERT_EQUAL_UINT8(128, readResponse<HabinariPort::VentilationDemand>(values).raw());
 }
 
 void test_the_invalid_data_marker_encodes_as_7fff()

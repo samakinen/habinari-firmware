@@ -83,7 +83,7 @@ struct CommandPort<HabinariPort::HvacMode> {
     static constexpr const char *label = "hvac mode";
     // The raw bus byte, unvalidated: control_state_write() refuses a code
     // point OperatingPreset does not define instead of casting it in.
-    static constexpr GroupCommand map(application::Dpt20Mode value)
+    static constexpr GroupCommand map(application::value::HVACMode value)
     {
         return detail::applyCommand(CONTROL_CMD_HVAC_MODE,
                                     static_cast<float>(static_cast<uint8_t>(value)));
@@ -95,11 +95,12 @@ struct CommandPort<HabinariPort::ContrMode> {
     static constexpr const char *label = "controller mode";
     // The bus objects carry DPT 20.105 (HVACContrMode) code points; the
     // internal enum is compact. Map at the binding boundary only.
-    static constexpr GroupCommand map(uint8_t value)
+    static constexpr GroupCommand map(application::value::HVACContrMode value)
     {
         return detail::applyCommand(
             CONTROL_CMD_CONTROLLER_MODE,
-            static_cast<float>(habinari::hvac::controllerModeFromContrMode(value)));
+            static_cast<float>(
+                habinari::hvac::controllerModeFromContrMode(static_cast<uint8_t>(value))));
     }
 };
 

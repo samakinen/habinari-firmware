@@ -70,7 +70,11 @@ void publishPort(HabinariApp &app, HabinariPort port, T value, const char *label
 {
     static_assert(std::is_same_v<T, float> || std::is_same_v<T, bool> ||
                       std::is_same_v<T, uint8_t> || std::is_same_v<T, uint16_t> ||
-                      std::is_same_v<T, Dpt20Mode>,
+                      std::is_same_v<T, application::value::Scaling> ||
+                      std::is_same_v<T, application::value::HVACMode> ||
+                      std::is_same_v<T, application::value::HVACContrMode> ||
+                      std::is_same_v<T, application::value::StatusGen> ||
+                      std::is_same_v<T, application::value::StatusRHCC>,
                   "publishPort: unsupported port value type");
     const auto result = app.publish(port, value);
     if (result.isError()) {

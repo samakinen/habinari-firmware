@@ -132,10 +132,10 @@ void bindGroupObjectWrites(HabinariBindings &bindings)
         .onStateWrite<HabinariPort::ControllerOnOff>([](bool value) {
             writeCommand<HabinariPort::ControllerOnOff>(value);
         })
-        .onCommand<HabinariPort::HvacMode>([](Dpt20Mode value) {
+        .onCommand<HabinariPort::HvacMode>([](application::value::HVACMode value) {
             writeCommand<HabinariPort::HvacMode>(value);
         })
-        .onCommand<HabinariPort::ContrMode>([](uint8_t value) {
+        .onCommand<HabinariPort::ContrMode>([](application::value::HVACContrMode value) {
             writeCommand<HabinariPort::ContrMode>(value);
         })
         // Base setpoint write from an HMI or Home Assistant's

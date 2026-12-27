@@ -60,7 +60,7 @@ inline constexpr uint16_t kDefaultAltitudeM = 0;
 
 // --- Room control: general -------------------------------------------------
 inline constexpr uint8_t kDefaultControllerEnable = 1;
-inline constexpr uint8_t kDefaultHvacOperatingMode = 1;  // Dpt20Mode::Comfort
+inline constexpr uint8_t kDefaultHvacOperatingMode = 1;  // value::HVACMode::Comfort
 inline constexpr uint8_t kDefaultControllerMode = 0;     // ControllerMode::Auto
 inline constexpr uint8_t kDefaultHeatingEnabled = 1;
 inline constexpr uint8_t kDefaultCoolingEnabled = 0;

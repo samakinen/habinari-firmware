@@ -152,6 +152,23 @@ constexpr void forEachTransmitPort(F &&f)
     }(std::make_index_sequence<std::size(kTransmitPorts)>{});
 }
 
+namespace detail {
+
+/// The control core keeps its status as the bits of the datapoint type, which
+/// Modbus has as well; the group objects have them by name.
+inline knx::application::value::StatusRHCC statusRhcc(uint16_t bits)
+{
+    const uint8_t octets[] = {static_cast<uint8_t>(bits >> 8), static_cast<uint8_t>(bits)};
+    return knx::application::dpt::StatusRHCC::decode(octets).value();  // any bits are a status
+}
+
+inline knx::application::value::StatusGen statusGen(uint8_t bits)
+{
+    return knx::application::dpt::StatusGen::decode(std::span(&bits, 1)).value();
+}
+
+}  // namespace detail
+
 class PortValues {
 public:
     explicit PortValues(const PortState &state)
@@ -190,6 +207,7 @@ template <HabinariPort Port>
 OptionalPortValue<Port> PortValues::get() const
 {
     namespace hvac = habinari::hvac;
+    namespace value = knx::application::value;
     using enum HabinariPort;
     const auto &out = state_.out;
     const auto &sensors = state_.sensorData;
@@ -253,9 +271,10 @@ OptionalPortValue<Port> PortValues::get() const
     } else if constexpr (Port == HvacModeStatus) {
         // The mode the controller resolved to, which window/presence handling
         // can move away from the requested one.
-        return always<Port>(static_cast<knx::application::Dpt20Mode>(out.activePreset));
+        return always<Port>(static_cast<value::HVACMode>(out.activePreset));
     } else if constexpr (Port == ContrModeStatus || Port == ContrModeSecondary) {
-        return always<Port>(hvac::controllerModeToContrMode(out.activeControllerMode));
+        return always<Port>(
+            static_cast<value::HVACContrMode>(hvac::controllerModeToContrMode(out.activeControllerMode)));
     } else if constexpr (Port == SetpointBase) {
         return always<Port>(settings.comfortHeatingSetpointC);
     } else if constexpr (Port == SetpointShiftStatus) {
@@ -269,9 +288,9 @@ OptionalPortValue<Port> PortValues::get() const
     }
     // --- Controller outputs ---
     else if constexpr (Port == HeatingControlValue) {
-        return always<Port>(knx::application::percentToScaling(out.heatingControlPercent));
+        return always<Port>(value::Scaling::of(out.heatingControlPercent));
     } else if constexpr (Port == CoolingControlValue) {
-        return always<Port>(knx::application::percentToScaling(out.coolingControlPercent));
+        return always<Port>(value::Scaling::of(out.coolingControlPercent));
     } else if constexpr (Port == HeatingRequest) {
         return always<Port>(out.heatingRequest);
     } else if constexpr (Port == CoolingRequest) {
@@ -283,13 +302,13 @@ OptionalPortValue<Port> PortValues::get() const
     } else if constexpr (Port == EnableCoolStatus) {
         return always<Port>(out.enableCool);
     } else if constexpr (Port == ControllerStatus) {
-        return always<Port>(out.controllerStatus);
+        return always<Port>(detail::statusRhcc(out.controllerStatus));
     }
     // --- Ventilation / air quality ---
     else if constexpr (Port == Co2Setpoint) {
         return always<Port>(settings.ventilationSetpointPpm);
     } else if constexpr (Port == VentilationDemand) {
-        return always<Port>(knx::application::percentToScaling(out.ventilationDemandPercent));
+        return always<Port>(value::Scaling::of(out.ventilationDemandPercent));
     } else if constexpr (Port == VentilationStage) {
         return always<Port>(static_cast<uint8_t>(out.ventilationLevel));
     } else if constexpr (Port == VentilationMode) {
@@ -305,11 +324,11 @@ OptionalPortValue<Port> PortValues::get() const
     else if constexpr (Port == DeviceFault) {
         return always<Port>(out.deviceFault);
     } else if constexpr (Port == RoomSensorStatus) {
-        return always<Port>(out.roomSensorStatus);
+        return always<Port>(detail::statusGen(out.roomSensorStatus));
     } else if constexpr (Port == FloorProbeStatus) {
-        return always<Port>(out.floorProbeStatus);
+        return always<Port>(detail::statusGen(out.floorProbeStatus));
     } else if constexpr (Port == AirQualitySensorStatus) {
-        return always<Port>(out.airQualitySensorStatus);
+        return always<Port>(detail::statusGen(out.airQualitySensorStatus));
     } else if constexpr (Port == SensorHealthMask) {
         return always<Port>(out.sensorHealthMask);
     } else if constexpr (Port == SensorDisagreementAlarm) {
