@@ -10,6 +10,11 @@
 // GPIO pin number
 #define PIN_PROBE_EN GPIO_NUM_0
 #define PIN_2V8_EN GPIO_NUM_1
+
+// How much warmer than the HDC3020 the board keeps its other two sensors, in
+// kelvin, measured on a settled board. Both corrections are for this layout.
+#define BOARD_BME688_SELF_HEATING_K 1.8f
+#define BOARD_SCD4X_SELF_HEATING_K 1.7f
 #define PIN_KNX_OK GPIO_NUM_3
 #define PIN_SDA GPIO_NUM_6
 #define PIN_SCL GPIO_NUM_7

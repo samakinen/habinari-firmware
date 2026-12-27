@@ -210,6 +210,13 @@ bool scd4x_get_automatic_calibration_enabled(i2c_master_dev_handle_t dev_handle)
 esp_err_t scd4x_get_serial_number(i2c_master_dev_handle_t dev_handle, uint16_t *serial_0, uint16_t *serial_1, uint16_t *serial_2);
 
 
+/// Self-heating the sensor subtracts from its temperature (and allows for in its
+/// humidity). Only while it is not measuring; lost with its supply.
+esp_err_t scd4x_set_temperature_offset(i2c_master_dev_handle_t dev_handle, float offset_k);
+
+/// Whether the sensor is running a periodic measurement, e.g. from before a restart.
+bool scd4x_is_measuring(i2c_master_dev_handle_t dev_handle);
+
 #ifdef __cplusplus
 }
 #endif

@@ -157,18 +157,39 @@ esp_err_t scd4x_set_ambient_pressure(i2c_master_dev_handle_t dev_handle, uint16_
     return ret;
 }
 
+static esp_err_t scd4x_write_word(i2c_master_dev_handle_t dev_handle, scd4x_command_t cmd, uint16_t value)
+{
+    uint8_t data[5] = {SCD4X_CMD_MSB(cmd), SCD4X_CMD_LSB(cmd), value >> 8, value & 0xff, 0};
+    data[4] = scd4x_calculate_crc(data + 2, 2);
+    return i2c_master_transmit(dev_handle, data, sizeof(data), -1);
+}
+
+esp_err_t scd4x_set_temperature_offset(i2c_master_dev_handle_t dev_handle, float offset_k)
+{
+    esp_err_t ret = scd4x_write_word(dev_handle, SCD4X_SET_TEMPERATURE_OFFSET,
+                                     (uint16_t)(offset_k * 65535.0f / 175.0f));
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to set temperature offset: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    vTaskDelay(pdMS_TO_TICKS(2));  // execution time: 1 ms
+    return ESP_OK;
+}
+
+bool scd4x_is_measuring(i2c_master_dev_handle_t dev_handle)
+{
+    // While it measures, the sensor refuses every command but a handful. The
+    // serial number is not one of them; the data-ready status is.
+    uint8_t reply[3];
+    return scd4x_send_cmd(dev_handle, SCD4X_GET_SERIAL_NUMBER) != ESP_OK
+           && scd4x_query(dev_handle, SCD4X_GET_DATA_READY_STATUS, 1, reply, sizeof(reply)) == ESP_OK
+           && scd4x_calculate_crc(reply, 2) == reply[2];
+}
+
 esp_err_t scd4x_set_automatic_self_calibration_enabled(i2c_master_dev_handle_t dev_handle, bool enabled)
 {
-    const scd4x_command_t cmd = SCD4X_SET_AUTOMATIC_SELF_CALIBRATION_ENABLED;
-    uint8_t data[] = {
-        SCD4X_CMD_MSB(cmd),
-        SCD4X_CMD_LSB(cmd),
-        enabled ? 1 : 0,
-        0
-    };
-    data[3] = scd4x_calculate_crc(data+2, 1);
-    
-    esp_err_t ret = i2c_master_transmit(dev_handle, data, sizeof(data), -1);
+    esp_err_t ret = scd4x_write_word(dev_handle, SCD4X_SET_AUTOMATIC_SELF_CALIBRATION_ENABLED,
+                                     enabled ? 1 : 0);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to set automatic self calibration: %s", esp_err_to_name(ret));
     }

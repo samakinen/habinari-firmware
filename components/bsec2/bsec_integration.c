@@ -330,13 +330,13 @@ static void bsec_step(void)
         uint8_t n_inputs = 0;
         if (settings.process_data & BSEC_PROCESS_TEMPERATURE) {
             inputs[n_inputs].sensor_id = BSEC_INPUT_TEMPERATURE;
-            inputs[n_inputs].signal = data.temperature / 100.0f;
+            inputs[n_inputs].signal = data.temperature;
             inputs[n_inputs].time_stamp = now_ns;
             n_inputs++;
         }
         if (settings.process_data & BSEC_PROCESS_HUMIDITY) {
             inputs[n_inputs].sensor_id = BSEC_INPUT_HUMIDITY;
-            inputs[n_inputs].signal = data.humidity / 1000.0f;
+            inputs[n_inputs].signal = data.humidity;
             inputs[n_inputs].time_stamp = now_ns;
             n_inputs++;
         }

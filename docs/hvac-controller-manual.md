@@ -339,7 +339,7 @@ Flags shown as ETS uses them: **C** communication, **R** read, **W** write,
 |---|---|---|---|---|
 | 1 | Room Air Temperature | 9.001 | C R T | Measured room temperature, with the correction offset applied. This is also the controller's process value. |
 | 2 | Room Relative Humidity | 9.007 | C R T | Room RH with correction applied. |
-| 3 | Room CO₂ (SCD4x) | 9.008 | C R T | True measured CO₂ in ppm. First sent about 40 s after a start: the sensor's first measurement has not settled and is not used. Prefer this over object 7 wherever both exist. |
+| 3 | Room CO₂ (SCD4x) | 9.008 | C R T | True measured CO₂ in ppm. After a power-up it is first sent after about 70 s, because the sensor's first results have not settled. A restart alone, such as after a download, does not interrupt it. Prefer this over object 7 wherever both exist. |
 | 4 | Air Pressure (station) | 9.006 | C R T | Barometric pressure as measured at the installation. |
 | 5 | Air Pressure (sea level) | 9.006 | C R T | Pressure reduced to mean sea level using the *Installation altitude* parameter. Use this one for weather-style visualisation and for comparing sites. |
 | 6 | Air Quality Index (BSEC IAQ 0…500) | 7.001 | C R T | BSEC indoor air quality index; **lower is cleaner** (≈ 0–50 excellent, 100 moderate, > 200 poor). |
@@ -486,8 +486,8 @@ result:
   drifted past another — stepping a measurement the control loops integrate.
 * **Fallback.** If the HDC3020 stops answering, the BME688 takes over, then the
   SCD4x. The room keeps its measurement and its control loop; object 62 shows
-  which parts are alive. Apply the offset parameters if you rely on this: the
-  fallbacks read high by design.
+  which parts are alive. The board warms both
+  fallbacks; the firmware corrects them for that.
 * **Cross-check.** Sources differing by more than the configured limit raise
   object 63. With three alive, the suspect bits in object 62 name whichever one
   sits outside the pair that still agrees — the HDC3020 included, so a drifting

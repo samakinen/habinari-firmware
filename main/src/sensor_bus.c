@@ -10,7 +10,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include <math.h>
 #include <string.h>
+
+// 30 s apart. On our board the first two read about 170 and 100 ppm too high.
+#define SCD4X_SETTLING_RESULTS 2
 
 static const char *TAG = "sensor_bus";
 
@@ -42,13 +46,71 @@ static inline esp_err_t sensor_bus_reg_enable(void)
 {
     esp_err_t ret;
     ret = gpio_set_level(PIN_2V8_EN, 1);
+    if (ret == ESP_OK)
+    {
+        // Hold the pad, so that a restart (every ETS download ends in one) does
+        // not switch the sensors off: the SCD4x needs minutes to settle again.
+        // Releasing a hold left from before the restart changes nothing here,
+        // because the level behind it is already the same.
+        gpio_hold_dis(PIN_2V8_EN);
+        ret = gpio_hold_en(PIN_2V8_EN);
+    }
     vTaskDelay(pdMS_TO_TICKS(SENSOR_BUS_STARTUP_TIME));
     return ret;
 }
 
 static inline esp_err_t sensor_bus_reg_disable(void)
 {
-    return gpio_set_level(PIN_2V8_EN, 0);
+    esp_err_t ret = gpio_set_level(PIN_2V8_EN, 0);
+    gpio_hold_dis(PIN_2V8_EN);
+    return ret;
+}
+
+// Moves a reading from a part the board warms by `heating_k` to the room: the
+// air holds the same water at the lower temperature, so its humidity is higher.
+static void remove_self_heating(float heating_k, float *temperature, float *humidity)
+{
+    const float room = *temperature - heating_k;
+    // Ratio of the Magnus saturation pressures.
+    *humidity *= expf(17.62f * *temperature / (243.12f + *temperature)
+                      - 17.62f * room / (243.12f + room));
+    if (*humidity > 100.0f)
+    {
+        *humidity = 100.0f;
+    }
+    *temperature = room;
+}
+
+static esp_err_t start_scd4x(sensor_bus_handle_t sensor_bus_handle)
+{
+    i2c_master_dev_handle_t dev =
+        scd4x_device_create(sensor_bus_handle->bus_handle, SCD4X_ADDR_0, SENSOR_BUS_SPEED);
+    if (dev == NULL)
+    {
+        return ESP_FAIL;
+    }
+    sensor_bus_handle->scd4x_settling = 0;
+    if (scd4x_is_measuring(dev))
+    {
+        ESP_LOGI(TAG, "SCD4x kept measuring through the restart");
+    }
+    else
+    {
+        esp_err_t ret = scd4x_set_temperature_offset(dev, BOARD_SCD4X_SELF_HEATING_K);
+        if (ret == ESP_OK)
+        {
+            ret = scd4x_start_low_power_periodic_measurement(dev);
+        }
+        if (ret != ESP_OK)
+        {
+            scd4x_device_delete(dev);
+            return ret;
+        }
+        sensor_bus_handle->scd4x_settling = SCD4X_SETTLING_RESULTS;
+    }
+    sensor_bus_handle->scd4x_device_handle = dev;
+    sensor_bus_handle->present_mask |= SENSOR_BUS_PRESENT_SCD4X;
+    return ESP_OK;
 }
 
 static esp_err_t init_bme68x(sensor_bus_handle_t sensor_bus_handle)
@@ -156,24 +218,15 @@ esp_err_t sensor_bus_enable(sensor_bus_handle_t sensor_bus_handle)
         ESP_LOGE(TAG, "HDC302x unavailable: its temperature and humidity will not be read");
     }
 
-    sensor_bus_handle->scd4x_device_handle = scd4x_device_create(
-                                                sensor_bus_handle->bus_handle,
-                                                SCD4X_ADDR_0,
-                                                SENSOR_BUS_SPEED);
-    if (sensor_bus_handle->scd4x_device_handle != NULL)
+    if (start_scd4x(sensor_bus_handle) != ESP_OK)
     {
-        ret = scd4x_start_low_power_periodic_measurement(sensor_bus_handle->scd4x_device_handle);
-        if (ret == ESP_OK)
-        {
-            sensor_bus_handle->present_mask |= SENSOR_BUS_PRESENT_SCD4X;
-            sensor_bus_handle->scd4x_settling = true;
-        }
-        else
-        {
-            ESP_LOGE(TAG, "Failed to start SCD4x measurement: %s", esp_err_to_name(ret));
-            scd4x_device_delete(sensor_bus_handle->scd4x_device_handle);
-            sensor_bus_handle->scd4x_device_handle = NULL;
-        }
+        // The supply survives a restart, so a sensor that hung before one is
+        // still hung after it. Cycle it once: the parts below come up later.
+        ESP_LOGW(TAG, "SCD4x did not start; cycling the sensor supply");
+        sensor_bus_reg_disable();
+        vTaskDelay(pdMS_TO_TICKS(SENSOR_BUS_STARTUP_TIME));
+        sensor_bus_reg_enable();
+        start_scd4x(sensor_bus_handle);
     }
     if ((sensor_bus_handle->present_mask & SENSOR_BUS_PRESENT_SCD4X) == 0)
     {
@@ -340,8 +393,10 @@ esp_err_t sensor_bus_read(sensor_bus_handle_t sensor_bus_handle, sensor_bus_resu
         }
         if (n_data > 0 && rslt == BME68X_OK)
         {
-            results->bme68x_temperature = data.temperature / 100.0f;
-            results->bme68x_humidity = data.humidity / 1000.0f;
+            results->bme68x_temperature = data.temperature;
+            results->bme68x_humidity = data.humidity;
+            remove_self_heating(BOARD_BME688_SELF_HEATING_K, &results->bme68x_temperature,
+                                &results->bme68x_humidity);
             results->bme68x_pressure = data.pressure;
             results->updated_mask |= SENSOR_BUS_BME68X_TEMPERATURE | SENSOR_BUS_BME68X_HUMIDITY
                                      | SENSOR_BUS_BME68X_PRESSURE;
@@ -370,11 +425,10 @@ esp_err_t sensor_bus_read(sensor_bus_handle_t sensor_bus_handle, sensor_bus_resu
                 &results->scd4x_co2,
                 &results->scd4x_temperature,
                 &results->scd4x_humidity);
-        if (ret == ESP_OK && sensor_bus_handle->scd4x_settling)
+        if (ret == ESP_OK && sensor_bus_handle->scd4x_settling > 0)
         {
-            // On our board it reads some 100 ppm above the next one, every start.
-            sensor_bus_handle->scd4x_settling = false;
-            ESP_LOGI(TAG, "SCD4x: first measurement after power-up dropped (%u ppm)",
+            sensor_bus_handle->scd4x_settling--;
+            ESP_LOGI(TAG, "SCD4x: result dropped while the sensor settles (%u ppm)",
                      (unsigned)results->scd4x_co2);
         }
         else if (ret == ESP_OK)
