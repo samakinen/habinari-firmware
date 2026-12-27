@@ -35,15 +35,16 @@ typedef struct {
     bool    valid;            // true once BSEC has produced a first result
 } bsec_air_quality_t;
 
-// True only in builds compiled against the proprietary BSEC library
-// (CONFIG_BME688_USE_BSEC). When false every function below is an inert stub.
+// True once BSEC runs and owns the BME688. Never in a build without the
+// proprietary library (CONFIG_BME688_USE_BSEC), whose functions are inert stubs.
 bool bsec_integration_available(void);
 
 // Initialise BSEC and subscribe to the IAQ/CO2/VOC virtual sensors. `dev` must
 // already be initialised (bme68x_init). `bus_mutex` serialises BME688 access
-// against the periodic sensor-bus reader (pass NULL to skip locking). No-op in
-// stub builds.
-esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex);
+// against the periodic sensor-bus reader (pass NULL to skip locking).
+// `heating_k` is how much the board, not the sensor's own heater, warms the part.
+// No-op in stub builds.
+esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex, float heating_k);
 
 // Start the background task that drives the BME688 on BSEC's low-power (~3 s) or
 // ultra-low-power (~300 s) schedule and keeps the latest outputs. No-op in stub

@@ -53,10 +53,11 @@ bool bsec_integration_get_latest(bsec_air_quality_t *out)
 
 bool bsec_integration_available(void) { return false; }
 
-esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex)
+esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex, float heating_k)
 {
     (void)dev;
     (void)bus_mutex;
+    (void)heating_k;
     ESP_LOGI(TAG, "BSEC disabled (CONFIG_BME688_USE_BSEC unset) — no air-quality output");
     return ESP_OK;
 }
@@ -93,6 +94,7 @@ esp_err_t bsec_integration_start(void) { return ESP_OK; }
 static struct bme68x_dev *s_dev;
 static SemaphoreHandle_t  s_bus_mutex;
 static TaskHandle_t       s_task;
+static float              s_heating_k;
 static int64_t            s_last_state_save_us;
 
 static inline void bus_lock(void)
@@ -326,11 +328,19 @@ static void bsec_step(void)
         }
 
         // Feed the raw signals BSEC subscribed to (see process_data flags).
-        bsec_input_t inputs[4];
+        bsec_input_t inputs[5];
         uint8_t n_inputs = 0;
         if (settings.process_data & BSEC_PROCESS_TEMPERATURE) {
             inputs[n_inputs].sensor_id = BSEC_INPUT_TEMPERATURE;
             inputs[n_inputs].signal = data.temperature;
+            inputs[n_inputs].time_stamp = now_ns;
+            n_inputs++;
+        }
+        if (settings.process_data & BSEC_PROCESS_TEMPERATURE) {
+            // BSEC allows for the sensor's own heater only; what the board adds
+            // it has to be told.
+            inputs[n_inputs].sensor_id = BSEC_INPUT_HEATSOURCE;
+            inputs[n_inputs].signal = s_heating_k;
             inputs[n_inputs].time_stamp = now_ns;
             n_inputs++;
         }
@@ -378,15 +388,18 @@ static void bsec_task(void *arg)
     }
 }
 
-bool bsec_integration_available(void) { return true; }
+// Not before the task runs: had BSEC failed to start, the caller reads the
+// sensor itself.
+bool bsec_integration_available(void) { return s_task != NULL; }
 
-esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex)
+esp_err_t bsec_integration_init(struct bme68x_dev *dev, SemaphoreHandle_t bus_mutex, float heating_k)
 {
     if (dev == NULL) {
         return ESP_ERR_INVALID_ARG;
     }
     s_dev = dev;
     s_bus_mutex = bus_mutex;
+    s_heating_k = heating_k;
 
     if (s_latest_mutex == NULL) {
         s_latest_mutex = xSemaphoreCreateMutex();

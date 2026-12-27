@@ -157,7 +157,8 @@ static esp_err_t init_bme68x(sensor_bus_handle_t sensor_bus_handle)
     // fused outputs. Inert no-op in stub builds — then this reader does its own
     // BME688 forced T/H/P reads instead (see sensor_bus_read).
     esp_err_t bsec_ret = bsec_integration_init(&sensor_bus_handle->bme68x_dev,
-                                               sensor_bus_handle->bme68x_mutex);
+                                               sensor_bus_handle->bme68x_mutex,
+                                               BOARD_BME688_SELF_HEATING_K);
     if (bsec_ret == ESP_OK)
     {
         bsec_integration_start();
