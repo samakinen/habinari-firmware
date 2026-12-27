@@ -166,6 +166,7 @@ esp_err_t sensor_bus_enable(sensor_bus_handle_t sensor_bus_handle)
         if (ret == ESP_OK)
         {
             sensor_bus_handle->present_mask |= SENSOR_BUS_PRESENT_SCD4X;
+            sensor_bus_handle->scd4x_settling = true;
         }
         else
         {
@@ -369,7 +370,14 @@ esp_err_t sensor_bus_read(sensor_bus_handle_t sensor_bus_handle, sensor_bus_resu
                 &results->scd4x_co2,
                 &results->scd4x_temperature,
                 &results->scd4x_humidity);
-        if (ret == ESP_OK)
+        if (ret == ESP_OK && sensor_bus_handle->scd4x_settling)
+        {
+            // On our board it reads some 100 ppm above the next one, every start.
+            sensor_bus_handle->scd4x_settling = false;
+            ESP_LOGI(TAG, "SCD4x: first measurement after power-up dropped (%u ppm)",
+                     (unsigned)results->scd4x_co2);
+        }
+        else if (ret == ESP_OK)
         {
             results->updated_mask |= SENSOR_BUS_SCD4X_TEMPERATURE | SENSOR_BUS_SCD4X_HUMIDITY
                                      | SENSOR_BUS_SCD4X_CO2;

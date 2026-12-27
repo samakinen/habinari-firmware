@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+#include <stdbool.h>
 #include <driver/i2c_master.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -30,6 +31,9 @@ typedef struct
     // sensor_bus_enable(). A part that did not is never addressed again, and
     // the fusion layer reports its measurands as unavailable.
     uint8_t present_mask;
+    // The SCD4x is powered up with the bus, and its first result after that has
+    // not settled: it is read, to release the sensor's buffer, and dropped.
+    bool scd4x_settling;
 } sensor_bus_t;
 
 typedef sensor_bus_t *sensor_bus_handle_t;

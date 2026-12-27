@@ -339,7 +339,7 @@ Flags shown as ETS uses them: **C** communication, **R** read, **W** write,
 |---|---|---|---|---|
 | 1 | Room Air Temperature | 9.001 | C R T | Measured room temperature, with the correction offset applied. This is also the controller's process value. |
 | 2 | Room Relative Humidity | 9.007 | C R T | Room RH with correction applied. |
-| 3 | Room CO₂ (SCD4x) | 9.008 | C R T | True measured CO₂ in ppm. Prefer this over object 7 wherever both exist. |
+| 3 | Room CO₂ (SCD4x) | 9.008 | C R T | True measured CO₂ in ppm. First sent about 40 s after a start: the sensor's first measurement has not settled and is not used. Prefer this over object 7 wherever both exist. |
 | 4 | Air Pressure (station) | 9.006 | C R T | Barometric pressure as measured at the installation. |
 | 5 | Air Pressure (sea level) | 9.006 | C R T | Pressure reduced to mean sea level using the *Installation altitude* parameter. Use this one for weather-style visualisation and for comparing sites. |
 | 6 | Air Quality Index (BSEC IAQ 0…500) | 7.001 | C R T | BSEC indoor air quality index; **lower is cleaner** (≈ 0–50 excellent, 100 moderate, > 200 poor). |
@@ -443,7 +443,7 @@ Flags shown as ETS uses them: **C** communication, **R** read, **W** write,
 | 59 | Room Sensor Status | 21.001 | C R T | DPT_StatusGen octet for the HDC3020 package. |
 | 60 | Floor Probe Status | 21.001 | C R T | StatusGen for the external probe. Bit 0 (out of service) = probe not fitted; bit 1 (fault) = fitted but not reading; bit 3 (in alarm) = slab moisture alarm. |
 | 61 | Air Quality Sensor Status | 21.001 | C R T | StatusGen for the SCD4x/BME688 package. |
-| 62 | Sensor Package Health (bitmask) | 5.010 | C R T | One bit per physical sensor currently delivering readings: bit 0 HDC3020, bit 1 BME688, bit 2 SCD4x, bit 3 SHT4x probe. The StatusGen objects say whether a *measurement* is healthy; this says which *part* is, which is what a service visit needs. |
+| 62 | Sensor Package Health (bitmask) | 5.010 | C R T | One bit per physical sensor currently delivering readings: bit 0 HDC3020, bit 1 BME688, bit 2 SCD4x, bit 3 SHT4x probe. Bits 4–7 name the same sensors in the same order: 1 = the cross-check finds this one disagreeing with the others (see object 63). The StatusGen objects say whether a *measurement* is healthy; this says which *part* is, which is what a service visit needs. |
 | 63 | Sensor Cross-Check Alarm | 1.005 | C R T | 1 = sensors measuring the same quantity no longer agree, so one of them has drifted. See [5.12](#512-redundancy-and-cross-validation). |
 
 ### 5.11 Derived events

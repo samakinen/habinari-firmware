@@ -123,6 +123,22 @@ void test_a_fallback_source_is_not_a_device_fault()
 }
 
 
+void test_the_health_octet_names_the_sensor_the_cross_check_suspects()
+{
+    Core core;
+    sensor_data_t disputed = roomAir(21.0f, 45.0f);
+    disputed.temperature.disagreement = true;
+    disputed.health.healthy_mask = SENSOR_SOURCE_BIT(SENSOR_SOURCE_HDC302X)
+                                   | SENSOR_SOURCE_BIT(SENSOR_SOURCE_BME68X)
+                                   | SENSOR_SOURCE_BIT(SENSOR_SOURCE_SCD4X);
+    disputed.health.suspect_mask = SENSOR_SOURCE_BIT(SENSOR_SOURCE_SCD4X);
+
+    const Outputs out = settle(core, Settings{}, Inputs{}, disputed, 2);
+
+    TEST_ASSERT_TRUE(out.sensorDisagreement);
+    TEST_ASSERT_EQUAL_HEX8(0x47, out.sensorHealthMask);
+}
+
 void test_a_board_with_no_floor_probe_still_heats()
 {
     // Regression. The floor-temperature limit is enabled by default (28 °C) and
@@ -391,6 +407,7 @@ int main()
     RUN_TEST(test_a_cold_room_calls_for_heat_and_a_warm_one_does_not);
     RUN_TEST(test_losing_every_room_reading_is_a_device_fault);
     RUN_TEST(test_a_fallback_source_is_not_a_device_fault);
+    RUN_TEST(test_the_health_octet_names_the_sensor_the_cross_check_suspects);
     RUN_TEST(test_a_board_with_no_floor_probe_still_heats);
     RUN_TEST(test_a_floor_probe_that_fails_after_reporting_is_a_real_fault);
 

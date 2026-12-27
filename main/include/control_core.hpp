@@ -539,7 +539,11 @@ public:
         const bool roomAirDisputed =
             sensors.temperature.disagreement || sensors.humidity.disagreement;
         computed.sensorDisagreement = roomAirDisputed;
-        computed.sensorHealthMask = sensors.health.healthy_mask;
+        // Low four bits: which packages are healthy. High four: which of them the
+        // cross-check names as the odd one out, in the same order.
+        static_assert(SENSOR_SOURCE_COUNT <= 4, "the health octet has four bits per half");
+        computed.sensorHealthMask = static_cast<uint8_t>(
+            sensors.health.healthy_mask | (sensors.health.suspect_mask << 4));
         computed.roomSensorStatus =
             hvac_ns::packStatusGen(anySensorData, readings.roomAirValid(), roomAirDisputed);
         computed.floorProbeStatus = hvac_ns::packStatusGen(

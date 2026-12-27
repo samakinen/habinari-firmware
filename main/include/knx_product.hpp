@@ -1427,6 +1427,7 @@ inline constexpr auto kHabinariProduct =
             // measurands while still producing the rest reads as degraded here.
             // The StatusGen octets above say whether a *measurement* is healthy;
             // this says which *part* is, which is what a service visit needs.
+            // Bits 4-7 name, in the same order, the part the cross-check suspects.
             endpoint::StatePort<HabinariPort::SensorHealthMask,
                                 "sensor_health_mask",
                                 "Sensor Package Health (bitmask)",
