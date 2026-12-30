@@ -5,8 +5,8 @@
 #   tools/build_variants.sh mqtt
 #
 # KNX is off, and the build enforces that it stays off: the bit-banged TP1
-# receiver has about a microsecond of sampling margin left and a radio stack
-# will spend it. See main/src/protocol_registry.c.
+# receiver tolerates about 30 us of interrupt latency and a radio stack will
+# spend it. See main/src/protocol_registry.c.
 #
 # This variant needs the 5-30 V auxiliary supply on the secondary connector.
 # It will not run on KNX bus power.

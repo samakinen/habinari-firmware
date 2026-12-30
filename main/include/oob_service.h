@@ -40,8 +40,8 @@ extern "C" {
  * circularity never arises, and everything this channel could offer — settings,
  * identify, diagnostics — is in the application program. A KNX image therefore
  * links no BLE at all, and the build enforces it for the same two reasons the
- * Wi-Fi personality is excluded: the bit-banged TP1 receiver has about one
- * microsecond of ISR-jitter margin, and the KNX bus terminal cannot supply a
+ * Wi-Fi personality is excluded: the bit-banged TP1 receiver tolerates about
+ * 30 us of interrupt latency, and the KNX bus terminal cannot supply a
  * radio. Adding BLE "just for commissioning" would spend both.
  *
  * ## Access model

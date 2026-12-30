@@ -55,8 +55,8 @@ menu "Habinari protocols"
 
                 Mutually exclusive with anything that needs a radio, and the
                 build enforces it. The TP1 receiver bit-bangs a 104 us bit cell
-                and samples at 52 us, against a measured worst-case ISR jitter
-                of 51 us on this board — one microsecond of margin. A radio
+                and tolerates about 30 us of interrupt latency at a start bit;
+                the longest lock-out measured in this image is 25 us. A radio
                 stack in the same image spends margin that is not there.
 
         config HABINARI_KNX_MEDIUM_IP
@@ -272,8 +272,8 @@ menu "Habinari service channel"
                 individual address, so a TP1 device never has the circularity
                 this solves, and every setting is in the application program
                 already.
-              - The bit-banged TP1 receiver samples a 104 us bit cell at 52 us
-                against a measured worst-case ISR jitter of 51 us. The BLE
+              - The bit-banged TP1 receiver tolerates about 30 us of interrupt
+                latency at a start bit. The BLE
                 controller installs its own high-priority interrupts and has
                 hard MAC deadlines; it spends margin that is not there.
               - TP1 is the bus-powered personality, within about 10 mA at 29 V.

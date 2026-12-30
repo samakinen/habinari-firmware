@@ -2,8 +2,8 @@
 
 <img src="images/habinari-rendering.png" alt="Rendering of the Habinari board" align="right" width="280">
 
-**Order number:** HBTP1 · **Application program:** number 21, version 12 ·
-**Manufacturer ID:** 0x00FA (development placeholder — see THIRD-PARTY-NOTICES.md) · **Medium:** KNX TP1 · **Group objects:** 70 (No. 0–69)
+**Order number:** HBTP1 · **Application program:** number 21, version 13 ·
+**Manufacturer ID:** 0x00FA (development placeholder — see THIRD-PARTY-NOTICES.md) · **Medium:** KNX TP1 · **Group objects:** 70 (No. 1–70)
 
 This manual describes the **KNX TP1 personality** of the board, which is the
 default firmware variant and the only one that runs on KNX bus power alone. The
@@ -91,8 +91,8 @@ Volume 7/19/20: **RTS** (room temperature sensor), **RRHS** (room humidity),
 local HMI — every input is a group object, so scheduling, presence, window
 contacts and setpoint adjustment come from wherever your project puts them.
 
-**Other interfaces.** The board also runs a Modbus RTU slave on RS-485 (default
-address 1, 19200 baud 8N1) exposing the **same device model**: the same
+**Other interfaces.** The board also runs a Modbus RTU slave on RS-485 (19200
+baud 8N1; silent until it is given an address) exposing the **same device model**: the same
 measurements, derived values and controller outputs, and the same writable
 setpoints, modes and inputs. Both protocols drive one shared control state, so
 neither is a second implementation. It needs no ETS configuration — ignore it if
@@ -144,7 +144,7 @@ released. This is the same on every KNstaX device.
 
 On the first boot the device is uncommissioned: it holds the initial individual
 address (15.15.255), publishes nothing to the bus, and waits for ETS. Sensors
-start sampling immediately (every 30 s) and the control loops run internally, so
+start sampling immediately (every 5 s) and the control loops run internally, so
 by the time you finish downloading, the device has valid readings to send.
 
 To spread the load after a bus-wide power failure, the device **holds its first
@@ -944,7 +944,7 @@ does not implement).
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | ETS cannot download to a device that worked before | Another project secured it, so Security Mode is on with a tool key this project does not have | Use the project that commissioned it, or factory-reset it (section 10) and add its device certificate (console output at boot) |
-| Heating never runs, control value stays 0 | A floor probe that *was* reporting has failed, while *Maximum floor temperature* is non-zero and the sensor-failure behaviour is "Switch outputs off" — the limit is held engaged for safety | Repair or unplug the probe. A device that has never seen a probe no longer does this (see [Appendix B](#appendix-b--pitfalls-worth-knowing-before-you-start)); object 16 reads 1 while the limit is engaged |
+| Heating never runs, control value stays 0 | A floor probe that *was* reporting has failed, while *Maximum floor temperature* is non-zero and the sensor-failure behaviour is "Switch outputs off" — the limit is held engaged for safety | Repair or unplug the probe. A device that has never seen a probe does not do this (see [Appendix B](#appendix-b--pitfalls-worth-knowing-before-you-start)); object 16 reads 1 while the limit is engaged |
 | Cooling objects never move | Cooling sequence is "Not used" (the default) | Enable the cooling sequence |
 | Setpoint reverts after a power cut | Runtime setpoints are re-seeded from the ETS parameters at boot | Have the visualisation/scheduler re-send, or set the parameter to the desired value |
 | The scheduler's mode is ignored | A presence detector is linked to object 39 and outranks the mode input | Unlink presence, or accept the priority and drive comfort/standby through presence |
@@ -978,7 +978,7 @@ re-download from ETS afterwards.
 5. Configure, at minimum:
    * heating / cooling sequences (cooling is off by default),
    * the setpoint ladder,
-   * *Maximum floor temperature* — **0 if no probe is fitted**,
+   * *Maximum floor temperature*, if a probe is fitted,
    * the condensation source if you cool any surface,
    * the sending behaviour (heartbeat / minimum interval / COV) for your line load.
 6. Verify on the bus: room temperature, setpoint status, control value.
@@ -1018,21 +1018,14 @@ re-download from ETS afterwards.
 
 ## Appendix B — pitfalls worth knowing before you start
 
-1. **The floor limit now distinguishes "no probe" from "broken probe".** This
-   used to be a trap: the default *Maximum floor temperature* is 28 °C and the
-   default *Behaviour on sensor failure* is "Switch outputs off", which the
-   floor probe shares — so a device with no probe fitted treated the limit as
-   engaged and held the heating output at 0 forever, and you had to set
-   *Maximum floor temperature* to 0 by hand on every probe-less device.
-
-   The firmware now applies the floor limit only once a probe has actually
-   reported. A device that has never seen one has no floor to protect and no
-   limit to apply, so **setting *Maximum floor temperature* to 0 is no longer
-   required** (it remains the right way to disable the limit deliberately on a
-   device that does have a probe). A probe that reports and *then* fails is
-   still a genuine fault and still blocks heating under "Switch outputs off" —
-   there is a real slab there and no way to know how hot it is. Object 16 (Max
-   Floor Temperature Limit Active) reads 1 in that case.
+1. **The floor limit needs a probe that has reported.** A device that has never
+   seen a probe applies no floor limit, whatever *Maximum floor temperature*
+   says. A probe that reports and *then* fails is a genuine fault: with
+   *Behaviour on sensor failure* at "Switch outputs off" (the default) heating
+   stays blocked, because there is a real slab there and no way to know how hot
+   it is. Object 16 (Max Floor Temperature Limit Active) reads 1 in that case.
+   Set *Maximum floor temperature* to 0 to disable the limit on a device that
+   has a probe.
 2. **Cooling is off by default.** The cooling sequence must be enabled before
    objects 44/46 or the cooling parameters do anything.
 3. **Presence outranks the scheduler.** Once object 39 has received its first

@@ -111,26 +111,24 @@ than a variant of its own — it is not a personality, and
 tools/build_variants.sh modbus-ble   # sdkconfig.defaults.modbus + .ble
 ```
 
-Measured image sizes against the 1920 kB OTA slot (`tools/build_variants.sh`,
-ESP-IDF v6.2, November 2026; the KNX IP image is built at `-Os` with the debug
-log strings stripped, the others at the default `-Og`):
+Image sizes against the 1920 kB OTA slot (`tools/build_variants.sh`, ESP-IDF
+v6.1; the KNX IP image is built at `-Os` with the debug log strings stripped,
+the others at the default `-Og`):
 
 | Variant | `habinari.bin` | Slot used |
 |---|---|---|
-| Modbus only | 348 992 B | 18 % |
-| Modbus + BLE | 797 296 B | 41 % |
-| KNX TP1 + Modbus (Data Secure) | 965 584 B | 49 % |
-| KNX IP + Modbus + BLE (Data Secure, Secure Routing) | 1 646 672 B | 84 % |
-| MQTT + Modbus + BLE | 1 665 808 B | 85 % |
+| Modbus only | 352 720 B | 18 % |
+| Modbus + BLE | 789 312 B | 40 % |
+| KNX TP1 + Modbus (Data Secure) | 835 200 B | 42 % |
+| KNX IP + Modbus + BLE (Data Secure, Secure Routing) | 1 568 464 B | 80 % |
+| MQTT + Modbus + BLE | 1 685 776 B | 86 % |
 
-Data Secure costs the TP1 image 12 992 B (952 592 B without it).
+With `--prod` the KNX TP1 image is 611 552 B (31 %).
 
-The Modbus-only image is the interesting one: at a third the size of the KNX
-build it is the same device, with the same control loops and the same
-`control_state_t`, and it contains no KNX stack whatsoever. That is the
-structural change made visible.
+The Modbus-only image is the same device, with the same control loops and the
+same `control_state_t`, and contains no KNX stack whatsoever.
 
-The MQTT and KNX IP figures are the ones to watch. At 84–85 % of the slot they fit and an OTA
+The MQTT and KNX IP figures are the ones to watch. At 80–86 % of the slot they fit and an OTA
 still has somewhere to land, but there is no room beside it for another large
 subsystem — which is a real constraint on the Matter option in §5.
 
@@ -145,13 +143,15 @@ care about the distinction. Two independent reasons, either of which would be
 sufficient:
 
 **Timing.** The TP1 receiver bit-bangs a 104 µs bit cell from a GPIO edge ISR
-and a gptimer alarm, sampling at 52 µs into the cell. The comment in
-`sdkconfig.defaults` records the measured worst-case ISR jitter on this board as
-**51 µs** — one microsecond of margin before a late alarm lands past the next
-cell's edge and steals its bit. That is why the gptimer ISR is IRAM-resident,
-cache-safe and pinned to LEVEL3. The Wi-Fi, BLE and 802.15.4 stacks install
-their own high-priority interrupts, take long critical sections, and have hard
-MAC deadlines of their own. They will spend margin that is not there.
+and a gptimer alarm. It tolerates about 30 µs of interrupt latency at a start
+bit and 52 µs at a data bit; the longest lock-out measured in this image is
+25 µs. That takes some care already: the gptimer ISR is IRAM-resident,
+cache-safe and at LEVEL3, and FreeRTOS and the I2C driver run from RAM, because
+their critical sections in flash mask interrupts for longer than that
+(KNstaX's `docs/reference/tp1_bitbang_isr.md`). The Wi-Fi, BLE and 802.15.4
+stacks install their own high-priority interrupts, take long critical sections,
+and have hard MAC deadlines of their own. They will spend margin that is not
+there.
 
 **Power.** TP1 is the bus-powered personality: the device runs entirely off the
 TP1 terminal, within a bus current budget of roughly 10 mA at 29 V. Wi-Fi
@@ -177,7 +177,7 @@ ETS arrives over are exactly what that channel is there to write.
 > the second pass, so a requirement behind an `if(CONFIG_...)` is silently
 > dropped from the dependency graph. The unselected stacks are therefore
 > *built* but never *linked* — no source references them, so the linker pulls
-> nothing out of their archives. The KNX image measured 968 kB either way.
+> nothing out of their archives.
 
 ---
 
@@ -225,14 +225,6 @@ in `main/Kconfig.projbuild`, and add its sources to `main/CMakeLists.txt`.
 
 Ranked by what the hardware and the market actually support, given the auxiliary
 supply already exists.
-
-> **Done since this list was written:** *BLE as a service channel.* It is not a
-> personality and is not in this document's model at all — see
-> [docs/ble-commissioning.md](ble-commissioning.md). The gap it filled was the
-> circular one: the Modbus address and the Wi-Fi credentials live in NVS and
-> were writable only over the bus they configure. A KNX image still has none of
-> it and needs none, because ETS reaches the device through the programming
-> button and never had the problem.
 
 1. **Matter over Thread.** The highest strategic value — directly consumable by
    Apple, Google, Amazon and Home Assistant with no gateway — and the cluster

@@ -38,29 +38,11 @@ https://samakinen.github.io/habinari-firmware/webui/
 ```
 
 and the rest of `docs/` — the HVAC controller manual, the Modbus register map,
-the MQTT integration notes — is published alongside it. That is the intent: the
-documentation is publishable, the firmware is not. Pages serves only the folder
-it is pointed at, so `main/`, `components/` and `tools/` stay private with the
-repository.
+the MQTT integration notes — is published alongside it. Pages serves only the
+folder it is pointed at.
 
 Nothing else changes, and no workflow file is needed. `docs/.nojekyll` makes
 Pages serve the folder as-is rather than running it through Jekyll.
-
-**One prerequisite worth checking first.** GitHub Pages is available for private
-repositories only on a paid plan (Pro, Team or Enterprise). On GitHub Free,
-Pages works for public repositories only, so a private repository cannot publish
-at all — see the fallback below.
-
-### If the repository is private on GitHub Free
-
-Push this directory, and nothing else, to a small **public** repository of its
-own:
-
-```bash
-git subtree push --prefix docs/webui <public-remote> main
-```
-
-The firmware stays where it is. Re-run it after every change to `index.html`.
 
 ### Locally, on a bench
 

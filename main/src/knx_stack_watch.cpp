@@ -5,8 +5,8 @@
 // task. The receive task is "knx_tp1_rx" on both media — KNXnet/IP routing
 // runs through the same data link layer, whose task waits in the socket — and
 // it unwraps KNX Secure, dispatches management and sends the response, so it
-// is the one most likely to run short. Sizing rule and bench procedure:
-// docs/code-review-2026-10-fix-design.md, section 9, "3.8h".
+// is the one most likely to run short. Sizing rule and what to measure:
+// docs/stack-sizing.md.
 
 #include "knx_service_internal.hpp"
 

@@ -76,9 +76,12 @@ is in [.devcontainer/](.devcontainer/).
 * **Adapters must not own state.** Setpoints, modes and persisted configuration
   belong to `control_service`; an adapter maps them onto a wire format and does
   nothing else. A value that only one protocol can reach is a bug.
-* **The TP1 receiver has about one microsecond of timing margin.** Anything that
-  adds interrupt latency — a new high-priority ISR, a long critical section — can
-  break KNX reception on hardware while every test still passes.
+* **The TP1 receiver tolerates about 30 µs of interrupt latency at a start bit.**
+  The longest lock-out measured in this image is 25 µs. Anything that adds
+  latency — a new high-priority ISR, a critical section in code that runs from
+  flash — can break KNX reception on hardware while every test still passes.
+  `main/linker.lf` keeps the I2C driver in RAM for this reason; KNstaX's
+  `docs/reference/tp1_bitbang_isr.md` has the timing budget.
 
 ## Style
 

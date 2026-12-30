@@ -20,6 +20,17 @@ time.**
 > firmware. Interfaces still move between releases. Contributions and feedback
 > are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### What has been checked on hardware
+
+| Variant | Checked |
+|---|---|
+| KNX TP1 | ETS6: commissioning by programming button and by serial number, full and partial downloads, group communication, object flags; the same with KNX Data Secure, including refusal of plain access and a bus power cut. Reception: no damaged telegram in 3,318 at 89 % bus load after start-up |
+| Modbus RTU | Over RS-485 at 19,200 and 115,200 baud: commissioning by serial number, reads, writes and error answers |
+| KNX IP | ETS6 commissioning over Wi-Fi, on a backbone without KNX/IP Secure. A secured backbone has not been tried |
+| BSEC air quality | Runs and publishes; checked only up to accuracy 1 of 3 |
+
+Not checked: the external SHT4x probe.
+
 ## What it is
 
 <img src="docs/images/habinari-rendering.png" alt="Rendering of the Habinari board, showing the KNX TP1, RS-485 and probe connectors, the ESP32-C6 module and the sensor placement" align="right" width="360">
@@ -177,6 +188,8 @@ suite runs in the KNstaX repository's CI.
 * [docs/mqtt-integration.md](docs/mqtt-integration.md) — the MQTT topic tree,
   the state document, the command topics, and how to provision Wi-Fi and broker
   credentials.
+* [docs/stack-sizing.md](docs/stack-sizing.md) — how the stacks of the KNX tasks
+  are sized, logged and analysed.
 * [docs/ble-commissioning.md](docs/ble-commissioning.md) — the out-of-band
   service channel: the settings registry behind it, the GATT contract, the
   programming-mode gate and the per-device pairing passkey, the `ble_config.py`
@@ -217,10 +230,8 @@ is optional and none of them can see another, so a build with no adapter at all
 still samples, still runs its control loops and still logs — it simply has
 nobody to tell.
 
-That ordering is the point. The control model used to live *inside*
-`knx_service.cpp`, which meant KNX was not one way to reach the device, it **was**
-the device: turning it off left no control loop, no parameters and no NVS, and
-Modbus was a passenger on a KNX stack. `control_state.h` (narrow, C, for any
+That ordering is the point: no field bus owns the device, so any of them can be
+left out of the image. `control_state.h` (narrow, C, for any
 adapter) and `control_service.hpp` (typed, C++, for in-tree adapters) are the two
 views of the one owner. A setpoint written over Modbus or MQTT takes the
 identical path a KNX telegram takes, clamping and configured limits included.
@@ -229,9 +240,9 @@ identical path a KNX telegram takes, clamping and configured limits included.
 
 `main/src/protocol_registry.c` refuses to compile the Wi-Fi personality or the
 Bluetooth controller alongside KNX **on TP1**. The TP1 receiver bit-bangs a
-104 µs bit cell and samples at 52 µs, against a measured worst-case ISR jitter
-of 51 µs on this board — one microsecond of margin, which a radio stack will
-spend. The two are not wanted together anyway: TP1 is the bus-powered
+104 µs bit cell and tolerates about 30 µs of interrupt latency at a start bit,
+against a longest interrupt lock-out of 25 µs measured in this image. A radio
+stack will spend that margin. The two are not wanted together anyway: TP1 is the bus-powered
 personality and the radio needs the 5–30 V auxiliary supply.
 
 The guard names the medium rather than the protocol, and that distinction is
@@ -297,7 +308,9 @@ IAQ, CO₂-equivalent and breath-VOC-equivalent come from Bosch's BSEC library,
 which is proprietary, redistribution-forbidden and therefore **not in this
 repository**. `CONFIG_BME688_USE_BSEC` is off by default and the component
 compiles as inert stubs, so the firmware builds with no external dependency and
-no air-quality output. To enable it, download BSEC from Bosch Sensortec under
+no air-quality output. It stays a build option: the licence and the separate
+download make it unsuitable as a default, and nothing else in the device
+depends on it. CO₂ is measured by the SCD4x either way. To enable it, download BSEC from Bosch Sensortec under
 their license agreement and follow
 [components/bsec2/README.md](components/bsec2/README.md).
 

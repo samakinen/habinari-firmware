@@ -27,10 +27,9 @@ extern const protocol_adapter_t mqtt_protocol_adapter;
 
 /*
  * The KNX TP1 driver bit-bangs a 104 us bit cell from a GPIO edge ISR and a
- * gptimer alarm, sampling at 52 us. The comment in sdkconfig.defaults records
- * the measured worst-case ISR jitter on this board as 51 us — one microsecond
- * of margin before a late alarm lands past the next cell's edge and steals its
- * bit. The Wi-Fi / BLE / 802.15.4 stacks install their own high-priority
+ * gptimer alarm. It tolerates about 30 us of interrupt latency at a start bit,
+ * and the longest lock-out measured in this image is 25 us
+ * (KNstaX docs/reference/tp1_bitbang_isr.md). The Wi-Fi / BLE / 802.15.4 stacks install their own high-priority
  * interrupts and take long critical sections, and the radio MAC has hard
  * deadlines of its own; they will spend margin that is not there.
  *
@@ -63,7 +62,7 @@ extern const protocol_adapter_t mqtt_protocol_adapter;
  * network that BLE is how you configure — so the guard is on the medium.
  */
 #if CONFIG_HABINARI_KNX_MEDIUM_TP1 && CONFIG_BT_ENABLED
-#error "KNX TP1 and the Bluetooth controller cannot share an image, for the same reason as the Wi-Fi personality: the bit-banged TP1 receiver has ~1 us of ISR-jitter margin and the BLE MAC has hard deadlines of its own. A TP1 device is configured from ETS over the bus and needs no out-of-band channel; a KNXnet/IP device does, and may enable both."
+#error "KNX TP1 and the Bluetooth controller cannot share an image, for the same reason as the Wi-Fi personality: the bit-banged TP1 receiver tolerates about 30 us of interrupt latency and the BLE MAC has hard deadlines of its own. A TP1 device is configured from ETS over the bus and needs no out-of-band channel; a KNXnet/IP device does, and may enable both."
 #endif
 
 static const protocol_adapter_t *const s_adapters[] = {

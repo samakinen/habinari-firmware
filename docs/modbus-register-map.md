@@ -85,11 +85,8 @@ its limit.
 
 Sensor mask bits: `0` HDC3020, `1` BME688, `2` SCD4x, `3` SHT4x probe.
 
-> **Map version 3** added the serial number at 48–50, the serial-select
-> registers at 12–14, and the unassigned-address convention in
-> [Commissioning](#commissioning). Nothing was renumbered, so an integration
-> built against version 2 keeps working — but a device out of the box no longer
-> answers at address 1, because it no longer has one.
+> The register map is **version 3**. A device out of the box has no address and
+> does not answer until it is given one: see [Commissioning](#commissioning).
 
 ### Room air measurements (10–19)
 

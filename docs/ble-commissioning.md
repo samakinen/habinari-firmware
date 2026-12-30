@@ -385,9 +385,8 @@ channel reinvents. Adding BLE to a KNX build would mean two ways to configure
 one device — one of them worse, and both able to disagree.
 
 **Timing.** The TP1 receiver bit-bangs a 104 µs bit cell from a GPIO edge ISR
-and a gptimer alarm, sampling at 52 µs. The measured worst-case ISR jitter on
-this board is 51 µs: one microsecond of margin before a late alarm lands past
-the next cell's edge and steals its bit. The BLE controller installs its own
+and a gptimer alarm. It tolerates about 30 µs of interrupt latency at a start
+bit, and the longest lock-out measured in this image is 25 µs. The BLE controller installs its own
 high-priority interrupts, takes long critical sections and has hard MAC
 deadlines of its own. It spends margin that is not there.
 

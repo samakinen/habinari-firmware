@@ -83,19 +83,23 @@ not committed. The build detects it with `__has_include` — no menuconfig switc
 - **State save interval** — how often BSEC calibration state is persisted to NVS
   so the baseline and accuracy survive reboots (0 = never).
 
-## Notes / things to validate against your BSEC package
+## What has been checked
 
-The real integration in `bsec_integration.c` (the `CONFIG_BME688_USE_BSEC`
-branch) is written against the **documented BSEC 2.x API** and Bosch's reference
-`bsec_integration` control loop. Confirm against the exact headers in your
-package:
+With BSEC 2.6.1.0, the `bme688_sel_iaq_33v_3s_4d` profile and LP sampling, on the
+board: IAQ, CO2-equivalent and breath-VOC-equivalent are valid about 2 min 40 s
+after a start and reach the bus, and the compensated temperature and humidity
+agree with the HDC3020. Accuracy was seen up to 1 of 3; BSEC needs days with both
+clean and stale air to reach 3, and the calibration state is saved only then, so
+**saving and restoring the state has not been checked**.
 
-- output IDs (`BSEC_OUTPUT_IAQ`, `..._CO2_EQUIVALENT`, `..._BREATH_VOC_EQUIVALENT`,
-  `..._SENSOR_HEAT_COMPENSATED_TEMPERATURE/HUMIDITY`),
-- `bsec_bme_settings_t` / `bsec_input_t` / `bsec_output_t` field names,
-- `BSEC_MAX_STATE_BLOB_SIZE`, `BSEC_MAX_WORKBUFFER_SIZE`, `BSEC_NUMBER_OUTPUTS`,
-  `BSEC_MAX_PHYSICAL_SENSOR`, `BSEC_SAMPLE_RATE_LP/ULP`.
+The CO2-equivalent is estimated from other gases and can be far from the real
+concentration. Use the SCD4x's CO2 for ventilation.
 
-The `bsec_set_configuration()` question above is settled: this version does want
-a blob, and omitting it is what produced the observed warning 14 with all-zero
-air-quality outputs. See "Configuration blob".
+## Other BSEC packages
+
+`bsec_integration.c` (the `CONFIG_BME688_USE_BSEC` branch) follows the documented
+BSEC 2.x API. With another version, check the names it uses against the headers
+of that package: the output ids (`BSEC_OUTPUT_IAQ`, `..._CO2_EQUIVALENT`,
+`..._BREATH_VOC_EQUIVALENT`, `..._SENSOR_HEAT_COMPENSATED_TEMPERATURE/HUMIDITY`),
+the fields of `bsec_bme_settings_t`, `bsec_input_t` and `bsec_output_t`, and the
+`BSEC_MAX_*` and `BSEC_SAMPLE_RATE_*` constants.

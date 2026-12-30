@@ -50,21 +50,17 @@ static_assert(std::is_same_v<TickType_t, uint32_t>, "TickType_t must be 32 bits"
 // product and is built directly on the heap by startCommissionedProduct(), so
 // it never crosses this stack; what remains here is the bindings builder (the
 // buildAndStartProduct() frame: 10,240 B on TP1, 13,696 B on knxip by
-// -fstack-usage, November 2026) and the BAU init call tree with
+// -fstack-usage) and the BAU init call tree with
 // NVS/crypto/logging under it.
 //
 // Everything on that path that is sized by the port and parameter counts —
-// the builder, the endpoint bindings, the parameter callbacks — is now handed
-// down by rvalue reference rather than by value, so it exists once instead of
-// once per frame it passes through. Measured frames before that change, at 61
-// ports / 73 parameters: knxServiceTask 19,040 B + startCommissionedProduct
-// 96 B + make_unique 9,008 B + the runtime constructor 5,920 B = 34,064 B,
-// which overflowed a 32 KB stack during boot (the C6 hardware stack guard
-// trapped it inside the constructor prologue).
+// the builder, the endpoint bindings, the parameter callbacks — is handed down
+// by rvalue reference rather than by value, so it exists once instead of once
+// per frame it passes through. By value it overflows a 32 KB stack during boot.
 //
-// The builder now lives in buildAndStartProduct()'s frame rather than the
-// task's, so the task's own frame no longer carries it through the service
-// loop. The high-water mark is logged at the end of start-up, on every
+// The builder lives in buildAndStartProduct()'s frame rather than the
+// task's, so the task's own frame does not carry it through the service loop.
+// The high-water mark is logged at the end of start-up, on every
 // lifecycle change and every 10 minutes (knx_stack_watch.cpp).
 
 // How long knxAdapterStart() waits for the service task to report whether the

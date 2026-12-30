@@ -139,9 +139,9 @@ are this device discarding what it received, which is a firmware problem.
 
 ### Data Secure
 
-Unchanged from TP1, including the eFuse-derived FDSK. The device logs its serial
-number and factory tool key at every boot; enter both in ETS to commission
-securely. See the README's device-root-secret section.
+Unchanged from TP1, including the eFuse-derived FDSK. The device logs its
+device certificate at every boot for as long as ETS can use it; enter it in ETS
+to commission securely. See the README's device-root-secret section.
 
 The KNX serial number is the board's base MAC, so it identifies the *board* and
 not the personality flashed onto it. Reflashing a board from TP1 to KNXnet/IP
@@ -163,7 +163,7 @@ applying on IP:
   twisted pair. There is no circularity to break. On IP there very much is: ETS
   reaches the device over a Wi-Fi network that the SSID and passphrase create.
 * **Timing.** The bit-banged TP1 receiver samples a 104 µs bit cell at 52 µs
-  with about a microsecond of ISR-jitter margin, and the BLE controller spends
+  and tolerates about 30 µs of interrupt latency, and the BLE controller spends
   it. A KNX IP device has no bit cell to protect — it is already on the radio.
 * **Power.** TP1 is the bus-powered personality, inside about 10 mA at 29 V. A
   KNX IP device runs from the auxiliary supply and has the budget.
@@ -250,8 +250,7 @@ Where this variant fits well:
 
 Where it does not:
 
-* a room already on a TP1 line — use the TP1 variant, which is also the one
-  validated on real hardware.
+* a room already on a TP1 line — use the TP1 variant.
 
 ---
 
@@ -306,42 +305,25 @@ device applies it immediately, without a restart: the routing socket starts
 wrapping every datagram in a `SECURE_WRAPPER` from the next telegram onwards.
 Clearing the key in the project turns it back off the same way.
 
-### Do not start with a secured backbone
+### Commission with the backbone's Security off
 
-That property write has to arrive somehow, and on this device it cannot arrive
-over a backbone that is already secure. Turning Security on for the IP line
-before the first download produces a deadlock, not an error message:
+`PID_BACKBONE_KEY` is a property write over a point-to-point connection. On a
+backbone that is already secured, ETS wraps that connection, and a device
+without the key drops it, so the key cannot arrive over the routing group.
+System broadcasts stay in the clear, which makes the device look reachable: ETS
+reads the serial number and the Data Secure sync completes, and then the
+download stalls.
 
-* System broadcasts stay in the clear, so part of the commissioning dialogue
-  works and the device looks reachable — ETS reads the serial number, the Data
-  Secure sync completes, `A_DomainAddressSerialNumber_Write` lands.
-* Everything else — every point-to-point connection, `DeviceDescriptor_Read`,
-  `A_IndividualAddressSerialNumber_Read` — is normal traffic, so ETS wraps it,
-  and a device with no backbone key drops every one. The download stalls
-  part-way through with the device visible and mute.
-* `PID_BACKBONE_KEY` is itself a property write over a point-to-point
-  connection. It is in the half that is wrapped, so the key that would break
-  the deadlock is the one thing that cannot get through it.
+The way in on a secured backbone is a secure *unicast* session: KNXnet/IP Device
+Management in a KNXnet/IP Secure session, opened against the device's own
+control endpoint with credentials from its device certificate. This firmware
+answers it (§8), but commissioning a secured backbone that way **has not been
+tried with ETS**. Until it has, commission with the IP line's Security **off**
+and turn it on once the device is fully downloaded.
 
-What breaks the cycle on a device that supports it is a secure *unicast*
-KNXnet/IP session — Device Management or Tunnelling, opened against the
-device's own control endpoint with credentials from its device certificate.
-Unicast is the point: it reaches a device that cannot read the group. Both
-services are in §8, and neither is implemented here, which is why KNX
-documentation describes the backbone key as being downloaded to IP Secure
-*couplers and interfaces* — the device classes that have them.
-
-So commission with the IP line's Security **off**. Only once the device is
-fully downloaded is there a device that could hold a backbone key at all.
-
-The device certificate is not the missing piece, though expecting it to be is
-the natural mistake. It does bootstrap this device, exactly as KNX Secure
-intends — the Data Secure sync in the trace above is that bootstrap working,
-over system broadcast, on an already-secured group. But it bootstraps the
-*application layer*: it authorises telegrams whose payload ETS can then
-protect. It cannot decrypt a `SECURE_WRAPPER`, which is a different layer with
-a different key, and it cannot conjure a point-to-point channel to carry a
-download. Two protections, stacked, commissioned by different means.
+The device certificate alone does not open a secured backbone. It bootstraps
+Data Secure, which protects the telegram's payload; it cannot decrypt a
+`SECURE_WRAPPER`, a different layer with a different key.
 
 Two details worth knowing, both from the specification rather than choices made
 here:
@@ -355,33 +337,27 @@ here:
 
 ---
 
-## 8. What is not implemented
+## 8. Services and limits
 
-Named because "not implemented" and "implemented but untested" are different
-things, and both are worse to discover on site:
-
-* **KNXnet/IP Tunnelling server.** ETS cannot use this device as an *interface*
-  to reach other devices. It is an end device on the medium, not a gateway.
-  Device Class C makes Tunnelling optional (03/08/01 Table 2).
-* **Device Management server.** Mandatory for Device Class C, and absent. ETS
-  configures this device the same way it configures a TP1 one — over the KNX
-  network, not over a KNXnet/IP management connection — so nothing in the
-  commissioning path above needs it.
-* **IP Secure tunnelling sessions.** The client half exists in KNstaX but is
-  compiled out here: a KNX IP device does not open tunnelling sessions, and the
-  ECDH and PBKDF2 it needs use mbedTLS entry points that mbedTLS 4 — what recent
-  ESP-IDF ships — no longer provides.
+* **Device Management server.** Implemented by KNstaX and on: version 1, over
+  UDP and TCP, plain or in a KNXnet/IP Secure session. ETS does not need it on
+  an unsecured backbone, where it configures this device the way it configures a
+  TP1 one, over the KNX network.
+* **No Tunnelling server.** ETS cannot use this device as an *interface* to
+  reach other devices. It is an end device on the medium, not a gateway. Device
+  Class C makes Tunnelling optional (03/08/01 Table 2).
+* **No tunnelling client.** The client in KNstaX is compiled out here: a KNX IP
+  device does not open tunnelling sessions.
 * **DHCP only.** No static address configuration, no AutoIP. The device reports
   DHCP as its assignment method and does not pretend otherwise.
 
 ### Validation status
 
-**This variant has not been run against real ETS6 or on real hardware.** The
-protocol work behind it is covered by host tests — the wire formats are checked
-octet by octet against the specification's own layouts — and every build variant
-compiles and links. That is not the same as a device on a network answering a
-tool, and the TP1 variant, which *has* completed a full ETS6 download and secure
-commissioning on hardware, remains the one to reach for where either will do.
+| Area | Status |
+|---|---|
+| Discovery, commissioning and group communication on an unsecured backbone | Run with ETS6 on the board, over Wi-Fi |
+| Device Management server, plain and secure | Host tests, end to end on the loopback; not run with ETS |
+| KNX/IP Secure Routing, a secured backbone | Host tests against the specification's vectors; not run with ETS or a real peer |
 
 `components/KNstaX/docs/reference/knx_conformance_status.md` tracks the stack
 side of the same question.

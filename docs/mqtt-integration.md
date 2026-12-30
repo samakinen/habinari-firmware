@@ -7,7 +7,7 @@ appears as a climate entity and a set of sensors with no YAML.
 
 **This personality requires the 5–30 V auxiliary supply on the secondary
 connector.** It cannot be built into the same image as the KNX personality — see
-[protocol-variants.md](protocol-variants.md#3-why-knx-and-the-radio-cannot-share-an-image).
+[protocol-variants.md](protocol-variants.md#3-why-knx-tp1-and-the-radio-cannot-share-an-image).
 
 Build it with:
 
