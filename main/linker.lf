@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2025-2026 Sami Mäkinen
+
+# The I2C master driver in internal RAM.
+#
+# It sets up each transaction in a critical section, which masks the TP1
+# bit-timing interrupts. From flash, and with the cache cold after the pause
+# between two sensor readings, that took up to 58 us; the receiver tolerates
+# about 30 us at a start bit, so a telegram arriving during a sensor reading
+# was now and then damaged. Whole objects rather than the functions concerned:
+# those are static or inlined, and a name that matches nothing is ignored
+# without a warning.
+[mapping:habinari_i2c_driver]
+archive: libesp_driver_i2c.a
+entries:
+    i2c_master (noflash)
+
+[mapping:habinari_i2c_hal]
+archive: libesp_hal_i2c.a
+entries:
+    i2c_hal (noflash)

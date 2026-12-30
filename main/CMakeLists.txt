@@ -83,6 +83,7 @@ endif()
 
 idf_component_register(SRCS ${app_srcs}
                        INCLUDE_DIRS "include"
+                       LDFRAGMENTS "linker.lf"
                        REQUIRES
                          # Explicit rather than transitive: these used to arrive
                          # through whichever protocol component happened to be
